@@ -2,6 +2,7 @@ package com.drobosoft.ZCatalog;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.Html;
 import android.view.Gravity;
@@ -16,6 +17,7 @@ import java.util.StringJoiner;
 
 final class BookRenderer {
     interface CoverLoader { void load(ImageView iv, String url, int px); }
+    interface MetaClickListener { void onSearchMeta(String query); }
 
     static String cleanMeta(String v) {
         String s = v == null ? "" : v.trim();
@@ -29,7 +31,7 @@ final class BookRenderer {
     }
 
     static void mergeBookFields(JSONObject target, JSONObject source) {
-        for (String k : new String[]{"year", "publisher", "language", "extension", "filesizeString", "pages", "isbn", "description"}) {
+        for (String k : new String[]{"year", "publisher", "language", "extension", "filesizeString", "pages", "isbn", "description", "readOnlineUrl", "readOnlineAvailable", "href"}) {
             if (cleanMeta(Api.val(target, k)).isEmpty() && !cleanMeta(Api.val(source, k)).isEmpty()) {
                 try { target.put(k, Api.val(source, k)); } catch (JSONException ignored) { }
             }
@@ -136,7 +138,7 @@ final class BookRenderer {
         }
     }
 
-    static void fillDetail(Context c, LinearLayout fields, JSONObject b, boolean showCovers, CoverLoader loader) {
+    static void fillDetail(Context c, LinearLayout fields, JSONObject b, boolean showCovers, CoverLoader loader, MetaClickListener onMetaClick) {
         fields.removeAllViews();
         if (showCovers && !Api.val(b, "cover").isEmpty()) {
             ImageView iv = new ImageView(c);
@@ -164,8 +166,11 @@ final class BookRenderer {
         for (String[] pair : keys) {
             String value = cleanMeta(Api.val(b, pair[0]));
             if (!value.isEmpty()) {
+                boolean clickable = onMetaClick != null && ("author".equals(pair[0]) || "publisher".equals(pair[0]));
                 LinearLayout line = UiKit.row(c);
-                line.setPadding(0, UiKit.dp(c, 3), 0, UiKit.dp(c, 3));
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.setPadding(0, UiKit.dp(c, clickable ? 6 : 3), 0, UiKit.dp(c, clickable ? 6 : 3));
+
                 TextView k = new TextView(c);
                 k.setText(pair[1].toUpperCase(Locale.ROOT));
                 k.setTextSize(11);
@@ -178,6 +183,11 @@ final class BookRenderer {
                 v.setTextSize(14);
                 v.setTypeface(null, Typeface.BOLD);
                 v.setTextColor(Color.BLACK);
+                if (clickable) {
+                    v.setPaintFlags(v.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+                    line.setClickable(true);
+                    line.setOnClickListener(view -> onMetaClick.onSearchMeta(value));
+                }
                 line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
                 metaCard.addView(line);
                 hasMeta = true;

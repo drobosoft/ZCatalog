@@ -2,6 +2,7 @@ package com.drobosoft.ZCatalog;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -103,6 +104,13 @@ public final class MainActivity extends Activity {
     };
     final LruCache<String, JSONObject> detailCache = new LruCache<>(200);
 
+    private static final class DownloadedBook {
+        final Uri uri;
+        final String mime;
+        DownloadedBook(Uri uri, String mime) { this.uri = uri; this.mime = mime; }
+    }
+    private final Map<String, DownloadedBook> downloadedBooks = new HashMap<>();
+
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final Runnable periodic = new Runnable() {
         @Override public void run() {
@@ -114,18 +122,20 @@ public final class MainActivity extends Activity {
     final ArrayList<JSONObject> results = new ArrayList<>();
 
     private PendingDownload pendingDownload;
-    private boolean downloading;
-    private String downloadStatusText = "";
-    private TextView detailDownloadInfo;
+    private boolean downloading, loadingMore;
+    private String downloadStatusText = "", detailBookKey = "";
+    private TextView detailDownloadInfo, loadMoreFooter, resultCountLabel;
+    private Button detailDownloadBtn;
+    private Runnable loadMoreTrigger;
     private View lastErrorAction;
 
     private static final class PendingDownload {
-        final String host, extension, fileName, mime;
+        final String host, extension, fileName, mime, bookKey;
         final Api.Session session;
         final JSONObject book;
-        PendingDownload(String host, Api.Session session, JSONObject book, String extension, String fileName, String mime) {
+        PendingDownload(String host, Api.Session session, JSONObject book, String extension, String fileName, String mime, String bookKey) {
             this.host = host; this.session = session; this.book = book;
-            this.extension = extension; this.fileName = fileName; this.mime = mime;
+            this.extension = extension; this.fileName = fileName; this.mime = mime; this.bookKey = bookKey;
         }
     }
 
@@ -242,6 +252,12 @@ public final class MainActivity extends Activity {
         screen = id;
         queryField = null;
         detailDownloadInfo = null;
+        detailDownloadBtn = null;
+        detailBookKey = "";
+        loadMoreFooter = null;
+        loadMoreTrigger = null;
+        resultCountLabel = null;
+        loadingMore = false;
         lastErrorAction = null;
 
         root = UiKit.column(this);
@@ -249,7 +265,6 @@ public final class MainActivity extends Activity {
         root.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         root.setBackgroundColor(Color.WHITE);
 
-        // Compact DReader-style top header
         LinearLayout header = UiKit.column(this);
         header.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 12), UiKit.dp(this, 6));
         header.setBackgroundColor(Color.WHITE);
@@ -278,7 +293,6 @@ public final class MainActivity extends Activity {
         root.addView(header);
         root.addView(UiKit.fullDivider(this));
 
-        // Main scrollable content
         FrameLayout fl = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 29) fl.setForceDarkAllowed(false);
         fl.setBackgroundColor(Color.WHITE);
@@ -289,6 +303,15 @@ public final class MainActivity extends Activity {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Color.WHITE);
+        scroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (!more || loadingMore || loadMoreTrigger == null) return;
+            View child = scroll.getChildAt(0);
+            if (child == null) return;
+            int remaining = child.getBottom() - (scroll.getHeight() + scrollY);
+            if (remaining <= UiKit.dp(this, 260)) {
+                loadMoreTrigger.run();
+            }
+        });
         fl.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         body = UiKit.column(this);
@@ -317,7 +340,6 @@ public final class MainActivity extends Activity {
 
         root.addView(fl, new LinearLayout.LayoutParams(-1, 0, 1.0f));
 
-        // Bottom icon navigation bar (DReader style)
         root.addView(UiKit.fullDivider(this));
         root.addView(UiKit.bottomNavBar(
                 this,
@@ -423,6 +445,7 @@ public final class MainActivity extends Activity {
                 T value = job.run();
                 runOnUiThread(() -> {
                     if (token != generation || isFinishing()) return;
+                    loadingMore = false;
                     if (trigger != null) trigger.setEnabled(true);
                     if (feedback != null) feedback.setText("");
                     done.accept(value);
@@ -431,6 +454,7 @@ public final class MainActivity extends Activity {
                 if (token == generation) Log.e(TAG, "Chyba při provádění úlohy: " + e.getMessage(), e);
                 runOnUiThread(() -> {
                     if (token != generation || isFinishing()) return;
+                    loadingMore = false;
                     if (trigger != null) trigger.setEnabled(true);
                     if (feedback != null) {
                         feedback.setText(error(e));
@@ -587,11 +611,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Poslední hledání")
                 .setItems(list.toArray(new String[0]), (d, i) -> {
                     String chosen = list.get(i);
-                    query = chosen;
-                    if (queryField != null) {
-                        queryField.setText(chosen);
-                        queryField.setSelection(chosen.length());
-                    }
+                    searchByQuery(chosen);
                 })
                 .setNeutralButton("Vymazat vše", (d, w) -> saveRecentSearches(Collections.emptyList()))
                 .setNegativeButton("Zavřít", null).show();
@@ -638,7 +658,19 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Zavřít", null).show();
     }
 
+    void searchByQuery(String q) {
+        query = q == null ? "" : q.trim();
+        searchScrollY = 0;
+        results.clear();
+        resultKey = "";
+        search(true);
+    }
+
     void search() {
+        search(false);
+    }
+
+    private void search(boolean autoRun) {
         frame("search", null);
 
         LinearLayout searchRow = UiKit.row(this);
@@ -702,7 +734,6 @@ public final class MainActivity extends Activity {
 
         body.addView(searchRow);
 
-        // Compact Filter, History & Count Bar
         LinearLayout filterBar = UiKit.row(this);
         filterBar.setGravity(Gravity.CENTER_VERTICAL);
         filterBar.setPadding(0, UiKit.dp(this, 8), 0, UiKit.dp(this, 4));
@@ -760,12 +791,12 @@ public final class MainActivity extends Activity {
         scrollLp.rightMargin = UiKit.dp(this, 4);
         filterBar.addView(badgeScroll, scrollLp);
 
-        TextView countLabel = new TextView(this);
-        countLabel.setText(results.isEmpty() ? "" : results.size() + "×");
-        countLabel.setTextSize(12);
-        countLabel.setTypeface(null, Typeface.BOLD);
-        countLabel.setTextColor(Color.BLACK);
-        filterBar.addView(countLabel);
+        resultCountLabel = new TextView(this);
+        resultCountLabel.setText(results.isEmpty() ? "" : results.size() + "×");
+        resultCountLabel.setTextSize(12);
+        resultCountLabel.setTypeface(null, Typeface.BOLD);
+        resultCountLabel.setTextColor(Color.BLACK);
+        filterBar.addView(resultCountLabel);
 
         body.addView(filterBar);
         body.addView(UiKit.divider(this));
@@ -774,6 +805,11 @@ public final class MainActivity extends Activity {
         body.addView(info);
         LinearLayout list = UiKit.column(this);
         body.addView(list);
+
+        loadMoreFooter = UiKit.secondaryText(this, "", 13);
+        loadMoreFooter.setGravity(Gravity.CENTER);
+        loadMoreFooter.setPadding(0, UiKit.dp(this, 10), 0, UiKit.dp(this, 10));
+        body.addView(loadMoreFooter);
 
         Runnable start = () -> {
             hideKeyboard();
@@ -788,8 +824,10 @@ public final class MainActivity extends Activity {
             return false;
         });
 
-        if (resultKey.equals(key(false))) {
-            renderResults(false, go, info, list);
+        if (autoRun && !query.isEmpty()) {
+            loadList(false, 1, go, info, list);
+        } else if (resultKey.equals(key(false))) {
+            renderResults(false, go, info, list, false, results);
             final int y = searchScrollY;
             if (y > 0) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
         }
@@ -870,8 +908,13 @@ public final class MainActivity extends Activity {
         LinearLayout list = UiKit.column(this);
         body.addView(list);
 
+        loadMoreFooter = UiKit.secondaryText(this, "", 13);
+        loadMoreFooter.setGravity(Gravity.CENTER);
+        loadMoreFooter.setPadding(0, UiKit.dp(this, 10), 0, UiKit.dp(this, 10));
+        body.addView(loadMoreFooter);
+
         if (resultKey.equals(key(true))) {
-            renderResults(true, null, info, list);
+            renderResults(true, null, info, list, false, results);
             final int y = discoverScrollY;
             if (y > 0) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
         } else {
@@ -892,8 +935,13 @@ public final class MainActivity extends Activity {
         boolean art = article;
         int dTab = discoverTab, catIdx = categoryIndex;
         Set<String> ls = new LinkedHashSet<>(langs), fs = new LinkedHashSet<>(formats);
+        boolean isAppend = requested > 1 && k.equals(resultKey);
+        if (isAppend) {
+            loadingMore = true;
+            if (loadMoreFooter != null) loadMoreFooter.setText("Načítám další výsledky…");
+        }
 
-        run(go, info, () -> {
+        run(isAppend ? null : go, isAppend ? loadMoreFooter : info, () -> {
             if (!discover) return Api.search(target, s, q, ls, fs, art, requested, sort);
             if (dTab == 0) return Api.popular(target, s, ls, fs, requested);
             if (dTab == 1) return Api.recommended(target, s, ls);
@@ -901,29 +949,36 @@ public final class MainActivity extends Activity {
         }, data -> {
             List<JSONObject> items = Api.books(data);
             if (!discover && requested == 1 && !items.isEmpty()) addRecentSearch(q);
-            if (requested == 1 || !k.equals(resultKey)) results.clear();
+            if (!isAppend) results.clear();
             results.addAll(items);
             resultKey = k;
             page = requested;
             boolean popularFiltered = dTab == 0 && (!ls.isEmpty() || !fs.isEmpty());
             boolean supportsPaging = !discover || popularFiltered || dTab == 2;
             more = supportsPaging && !items.isEmpty() && Api.hasMore(data, page, items.size());
-            renderResults(discover, go, info, list);
+            renderResults(discover, go, info, list, isAppend, isAppend ? items : results);
         });
     }
 
-    private void renderResults(boolean discover, Button go, TextView info, LinearLayout list) {
-        if (enrichJob != null) enrichJob.cancel(true);
-        list.removeAllViews();
+    private void renderResults(boolean discover, Button go, TextView info, LinearLayout list, boolean append, List<JSONObject> batch) {
+        if (!append) {
+            if (enrichJob != null) enrichJob.cancel(true);
+            list.removeAllViews();
+        }
+        if (resultCountLabel != null) {
+            resultCountLabel.setText(results.isEmpty() ? "" : results.size() + "×");
+        }
         if (results.isEmpty()) {
             list.addView(UiKit.secondaryText(this, "Žádné výsledky.", 15));
+            loadMoreTrigger = null;
+            if (loadMoreFooter != null) loadMoreFooter.setText("");
             return;
         }
 
         Map<String, LinearLayout> toEnrich = new HashMap<>();
         List<JSONObject> enrichOrder = new ArrayList<>();
 
-        for (JSONObject b : results) {
+        for (JSONObject b : batch) {
             String id = Api.val(b, "id"), hash = Api.val(b, "hash");
             String ck = id + ":" + hash;
             JSONObject cached = !id.isEmpty() && !hash.isEmpty() ? detailCache.get(ck) : null;
@@ -943,17 +998,19 @@ public final class MainActivity extends Activity {
         }
 
         if (more) {
-            UiKit.button(this, list, "Načíst další výsledky (strana " + (page + 1) + ")", true, () -> {
+            loadMoreTrigger = () -> {
+                if (loadingMore) return;
                 if (!discover) {
                     if (go != null && !go.isEnabled()) return;
                     String draft = queryField == null ? query : queryField.getText().toString().trim();
-                    if (!draft.equals(query.trim()) || !resultKey.equals(key(false))) {
-                        info.setText("Filtry nebo dotaz se změnily. Spusť nové vyhledávání.");
-                        return;
-                    }
+                    if (!draft.equals(query.trim()) || !resultKey.equals(key(false))) return;
                 }
                 loadList(discover, page + 1, go, info, list);
-            });
+            };
+            if (loadMoreFooter != null) loadMoreFooter.setText("");
+        } else {
+            loadMoreTrigger = null;
+            if (loadMoreFooter != null) loadMoreFooter.setText("Konec výsledků");
         }
     }
 
@@ -1016,6 +1073,8 @@ public final class MainActivity extends Activity {
     private void detail(JSONObject b, boolean fromDiscover) {
         detailFromDiscover = fromDiscover;
         frame("detail", "Detail knihy");
+        final String ck = Api.val(b, "id") + ":" + Api.val(b, "hash");
+        detailBookKey = ck;
 
         LinearLayout actions = UiKit.row(this);
         Button backBtn = new Button(this);
@@ -1033,33 +1092,45 @@ public final class MainActivity extends Activity {
         final JSONObject[] selected = {b};
         String ext = BookRenderer.cleanMeta(Api.val(b, "extension")).toUpperCase(Locale.ROOT);
         Button dlBtn = new Button(this);
-        dlBtn.setText(ext.isEmpty() ? "Stáhnout" : "Stáhnout (" + ext + ")");
         dlBtn.setAllCaps(false);
         dlBtn.setTextSize(15);
         dlBtn.setTypeface(null, Typeface.BOLD);
         dlBtn.setMinWidth(0);
         UiKit.flat(this, dlBtn, true, true);
-        dlBtn.setOnClickListener(v -> chooseDownloadDestination(selected[0]));
+        detailDownloadBtn = dlBtn;
+
+        DownloadedBook existing = downloadedBooks.get(ck);
+        if (existing != null) {
+            dlBtn.setText("Číst knihu");
+            dlBtn.setOnClickListener(v -> openDownloadedBook(existing));
+        } else {
+            dlBtn.setText(ext.isEmpty() ? "Stáhnout" : "Stáhnout (" + ext + ")");
+            dlBtn.setOnClickListener(v -> chooseDownloadDestination(selected[0], ck));
+        }
         actions.addView(dlBtn, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(actions);
 
+        Button onlineBtn = UiKit.button(this, body, "Číst online", false, () -> {});
         detailDownloadInfo = UiKit.text(this, downloading ? "Stahuji soubor…" : downloadStatusText, 14);
         detailDownloadInfo.setTypeface(null, Typeface.BOLD);
         body.addView(detailDownloadInfo);
 
+        onlineBtn.setOnClickListener(v -> openOnlineReader(selected[0], onlineBtn, detailDownloadInfo));
+
         LinearLayout fields = UiKit.column(this);
         body.addView(fields);
-        BookRenderer.fillDetail(this, fields, b, showCovers, this::loadCover);
+        BookRenderer.MetaClickListener metaClick = this::searchByQuery;
+        BookRenderer.fillDetail(this, fields, b, showCovers, this::loadCover, metaClick);
 
         TextView info = UiKit.text(this, "", 14);
         body.addView(info);
         String target = host;
         Api.Session s = session;
-        String ck = Api.val(b, "id") + ":" + Api.val(b, "hash");
         JSONObject cached = detailCache.get(ck);
         if (cached != null && !BookRenderer.cleanMeta(Api.val(cached, "description")).isEmpty()) {
             BookRenderer.mergeBookFields(b, cached);
-            BookRenderer.fillDetail(this, fields, b, showCovers, this::loadCover);
+            selected[0] = b;
+            BookRenderer.fillDetail(this, fields, b, showCovers, this::loadCover, metaClick);
             return;
         }
 
@@ -1070,11 +1141,82 @@ public final class MainActivity extends Activity {
                 }
                 detailCache.put(ck, d);
                 selected[0] = d;
-                String dExt = BookRenderer.cleanMeta(Api.val(d, "extension")).toUpperCase(Locale.ROOT);
-                if (!dExt.isEmpty()) dlBtn.setText("Stáhnout (" + dExt + ")");
+                if (!downloadedBooks.containsKey(ck)) {
+                    String dExt = BookRenderer.cleanMeta(Api.val(d, "extension")).toUpperCase(Locale.ROOT);
+                    if (!dExt.isEmpty()) dlBtn.setText("Stáhnout (" + dExt + ")");
+                }
             } catch (JSONException ignored) { selected[0] = b; }
-            BookRenderer.fillDetail(this, fields, selected[0], showCovers, this::loadCover);
+            BookRenderer.fillDetail(this, fields, selected[0], showCovers, this::loadCover, metaClick);
         });
+    }
+
+    private void openDownloadedBook(DownloadedBook db) {
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(db.uri, db.mime);
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(view);
+        } catch (ActivityNotFoundException e) {
+            message("V zařízení není aplikace pro otevření tohoto formátu.");
+        }
+    }
+
+    private static String extractReaderUrl(JSONObject obj) {
+        if (obj == null) return "";
+        for (String k : new String[]{"readOnlineUrl", "read_online_url", "readerLink", "reader_link", "url"}) {
+            String v = BookRenderer.cleanMeta(Api.val(obj, k));
+            if (!v.isEmpty() && (v.startsWith("http://") || v.startsWith("https://") || v.startsWith("/"))) return v;
+        }
+        JSONObject file = obj.optJSONObject("file");
+        if (file != null) {
+            String nested = extractReaderUrl(file);
+            if (!nested.isEmpty()) return nested;
+        }
+        JSONObject resp = obj.optJSONObject("response");
+        if (resp != null) {
+            String nested = extractReaderUrl(resp);
+            if (!nested.isEmpty()) return nested;
+        }
+        return "";
+    }
+
+    private void openOnlineReader(JSONObject book, Button trigger, TextView feedback) {
+        if (session == null || host.isEmpty()) { message("Nejprve se přihlas."); return; }
+        String direct = extractReaderUrl(book);
+        if (!direct.isEmpty()) {
+            launchBrowserUrl(direct);
+            return;
+        }
+        String id = Api.val(book, "id"), hash = Api.val(book, "hash");
+        if (!id.matches("[0-9]+") || !hash.matches("[A-Za-z0-9_-]+")) {
+            message("Kniha nemá platné ID nebo hash pro online čtení.");
+            return;
+        }
+        final String target = host;
+        final Api.Session s = session;
+        run(trigger, feedback, () -> {
+            try {
+                JSONObject r = Api.json(target, "/eapi/book/" + id + "/" + hash + "/read", null, s, true);
+                String u = extractReaderUrl(r);
+                if (!u.isEmpty()) return u;
+            } catch (Exception ignored) { }
+            JSONObject d = Api.details(target, s, book);
+            String u = extractReaderUrl(d);
+            if (!u.isEmpty()) return u;
+            String href = BookRenderer.cleanMeta(Api.val(d, "href"));
+            if (!href.isEmpty()) return Api.origin(target) + (href.startsWith("/") ? href : "/" + href);
+            throw new Api.Failure(0, "Online čtečka není pro tuto knihu na tomto zrcadle dostupná.");
+        }, this::launchBrowserUrl);
+    }
+
+    private void launchBrowserUrl(String url) {
+        String resolved = url.startsWith("/") ? Api.origin(host) + url : url;
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(resolved));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            message("V zařízení není prohlížeč pro otevření online čtečky.");
+        }
     }
 
     Uri validDownloadTree() {
@@ -1101,7 +1243,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void chooseDownloadDestination(JSONObject book) {
+    private void chooseDownloadDestination(JSONObject book, String bookKey) {
         if (pendingDownload != null || downloading) {
             if (detailDownloadInfo != null) detailDownloadInfo.setText("Jedno stahování už probíhá.");
             else message("Jedno stahování už probíhá.");
@@ -1116,7 +1258,7 @@ public final class MainActivity extends Activity {
         String name = FileNames.format(nameFormat, new FileNames.Parsed(Api.val(book, "title"), Api.val(book, "author"), "", ext));
         String mime = "epub".equals(ext) ? "application/epub+zip" : "pdf".equals(ext) ? "application/pdf" : "application/octet-stream";
 
-        PendingDownload job = new PendingDownload(host, session, book, ext, name, mime);
+        PendingDownload job = new PendingDownload(host, session, book, ext, name, mime, bookKey);
         Uri treeUri = validDownloadTree();
         if (treeUri != null) {
             executeDownload(job, null, treeUri);
@@ -1127,7 +1269,7 @@ public final class MainActivity extends Activity {
                 .setType(mime).putExtra(Intent.EXTRA_TITLE, name);
         pendingDownload = job;
         try { startActivityForResult(picker, SAVE_BOOK); }
-        catch (android.content.ActivityNotFoundException e) {
+        catch (ActivityNotFoundException e) {
             pendingDownload = null;
             message("Systémový dialog pro uložení není dostupný.");
         }
@@ -1169,6 +1311,7 @@ public final class MainActivity extends Activity {
             File staged = null;
             Uri targetUri = pickerUri;
             boolean createdInTree = false;
+            boolean success = false;
             String result;
             try {
                 if (job == null) throw new Api.Failure(0, "Požadavek vypršel. Otevři detail knihy a zkus to znovu.");
@@ -1187,6 +1330,7 @@ public final class MainActivity extends Activity {
                         while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
                     }
                 }
+                success = true;
                 result = createdInTree
                         ? "Uloženo: " + job.fileName + (authorFolders ? " (složka autora)" : "")
                         : "Soubor byl úspěšně uložen.";
@@ -1202,10 +1346,20 @@ public final class MainActivity extends Activity {
             }
 
             final String feedback = result;
+            final boolean ok = success;
+            final Uri savedUri = targetUri;
             runOnUiThread(() -> {
                 downloading = false;
                 downloadStatusText = feedback;
                 refreshQuota();
+                if (ok && job != null && savedUri != null) {
+                    DownloadedBook db = new DownloadedBook(savedUri, job.mime);
+                    downloadedBooks.put(job.bookKey, db);
+                    if ("detail".equals(screen) && job.bookKey.equals(detailBookKey) && detailDownloadBtn != null) {
+                        detailDownloadBtn.setText("Číst knihu");
+                        detailDownloadBtn.setOnClickListener(v -> openDownloadedBook(db));
+                    }
+                }
                 if (isFinishing() || isDestroyed()) return;
                 if (detailDownloadInfo != null && "detail".equals(screen)) {
                     detailDownloadInfo.setText(feedback);
