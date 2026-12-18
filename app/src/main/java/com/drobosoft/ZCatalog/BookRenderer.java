@@ -186,7 +186,8 @@ final class BookRenderer {
                 if (clickable) {
                     v.setPaintFlags(v.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
                     line.setClickable(true);
-                    line.setOnClickListener(view -> onMetaClick.onSearchMeta(value));
+                    final String prefixed = ("author".equals(pair[0]) ? "author:" : "publisher:") + value;
+                    line.setOnClickListener(view -> onMetaClick.onSearchMeta(prefixed));
                 }
                 line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
                 metaCard.addView(line);
