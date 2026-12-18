@@ -1,0 +1,192 @@
+package com.drobosoft.ZCatalog;
+
+import android.annotation.SuppressLint;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+final class OnlineReaderView {
+    private static final String HC_JS_ON =
+            "(function(){"
+            + "var css='html,body,main,article,section,p,span,li,h1,h2,h3,h4,h5,h6,td,th{background-color:#FFFFFF !important;color:#000000 !important;text-shadow:none !important;box-shadow:none !important;}'"
+            + "+'a{color:#000000 !important;text-decoration:underline !important;}'"
+            + "+'img,canvas,svg{filter:grayscale(100%) contrast(1.55) !important;}'"
+            + "+'*{transition:none !important;animation:none !important;}';"
+            + "function apply(doc){if(!doc||!doc.head)return;var s=doc.getElementById('zcatalog-eink-hc');"
+            + "if(!s){s=doc.createElement('style');s.id='zcatalog-eink-hc';doc.head.appendChild(s);}s.textContent=css;}"
+            + "apply(document);"
+            + "try{var frames=document.querySelectorAll('iframe');for(var i=0;i<frames.length;i++){try{apply(frames[i].contentDocument);}catch(e){}}}catch(e){}"
+            + "})();";
+
+    private static final String HC_JS_OFF =
+            "(function(){"
+            + "function remove(doc){if(!doc)return;var s=doc.getElementById('zcatalog-eink-hc');if(s)s.remove();}"
+            + "remove(document);"
+            + "try{var frames=document.querySelectorAll('iframe');for(var i=0;i<frames.length;i++){try{remove(frames[i].contentDocument);}catch(e){}}}catch(e){}"
+            + "})();";
+
+    private final LinearLayout root;
+    private final WebView webView;
+    private boolean highContrast;
+    private String currentUrl;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    OnlineReaderView(MainActivity activity, String url, String mirrorHost, Api.Session session, Runnable onBack, Runnable onOpenExternal) {
+        this.currentUrl = url;
+        this.highContrast = activity.prefs.getBoolean("reader_high_contrast", true);
+
+        root = UiKit.column(activity);
+        if (Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
+        root.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        root.setBackgroundColor(Color.WHITE);
+
+        LinearLayout topBar = UiKit.row(activity);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(Color.WHITE);
+        topBar.setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 6), UiKit.dp(activity, 8), UiKit.dp(activity, 6));
+
+        Button backBtn = new Button(activity);
+        backBtn.setText("← Zpět");
+        backBtn.setAllCaps(false);
+        backBtn.setTextSize(13);
+        backBtn.setTypeface(null, Typeface.BOLD);
+        backBtn.setMinWidth(0);
+        backBtn.setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4));
+        UiKit.styleInteractive(activity, backBtn, true, false, 1.5f, 6);
+        backBtn.setMinimumHeight(UiKit.dp(activity, 38));
+        backBtn.setOnClickListener(v -> onBack.run());
+        topBar.addView(backBtn);
+
+        TextView spacer = new TextView(activity);
+        topBar.addView(spacer, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button contrastBtn = new Button(activity);
+        contrastBtn.setAllCaps(false);
+        contrastBtn.setTextSize(12);
+        contrastBtn.setTypeface(null, Typeface.BOLD);
+        contrastBtn.setMinWidth(0);
+        contrastBtn.setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4));
+        contrastBtn.setMinimumHeight(UiKit.dp(activity, 38));
+        Runnable paintContrast = () -> {
+            contrastBtn.setText(highContrast ? "KONTRAST: ZAP" : "KONTRAST: VYP");
+            UiKit.styleInteractive(activity, contrastBtn, true, highContrast, 1.5f, 6);
+            contrastBtn.setMinimumHeight(UiKit.dp(activity, 38));
+        };
+        paintContrast.run();
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-2, -2);
+        cLp.rightMargin = UiKit.dp(activity, 6);
+        topBar.addView(contrastBtn, cLp);
+
+        Button extBtn = new Button(activity);
+        extBtn.setText("Prohlížeč");
+        extBtn.setAllCaps(false);
+        extBtn.setTextSize(12);
+        extBtn.setTypeface(null, Typeface.BOLD);
+        extBtn.setMinWidth(0);
+        extBtn.setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4));
+        UiKit.styleInteractive(activity, extBtn, true, false, 1f, 6);
+        extBtn.setMinimumHeight(UiKit.dp(activity, 38));
+        extBtn.setOnClickListener(v -> onOpenExternal.run());
+        topBar.addView(extBtn);
+
+        root.addView(topBar);
+        root.addView(UiKit.fullDivider(activity));
+
+        webView = new WebView(activity);
+        if (Build.VERSION.SDK_INT >= 29) webView.setForceDarkAllowed(false);
+        webView.setBackgroundColor(Color.WHITE);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(webView, true);
+        if (session != null) {
+            if (mirrorHost != null && !mirrorHost.isEmpty()) {
+                cm.setCookie(mirrorHost, "remix_userid=" + session.id + "; Path=/");
+                cm.setCookie(mirrorHost, "remix_userkey=" + session.key + "; Path=/");
+            }
+            Uri parsed = Uri.parse(url);
+            if (parsed.getHost() != null) {
+                String origin = "https://" + parsed.getHost();
+                cm.setCookie(origin, "remix_userid=" + session.id + "; Path=/");
+                cm.setCookie(origin, "remix_userkey=" + session.key + "; Path=/");
+            }
+            cm.flush();
+        }
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (u != null && ("https".equalsIgnoreCase(u.getScheme()) || "http".equalsIgnoreCase(u.getScheme()))) {
+                    currentUrl = u.toString();
+                    return false;
+                }
+                return true;
+            }
+
+            @Override public void onPageFinished(WebView view, String loadedUrl) {
+                currentUrl = loadedUrl;
+                applyContrast();
+            }
+        });
+
+        contrastBtn.setOnClickListener(v -> {
+            highContrast = !highContrast;
+            activity.prefs.edit().putBoolean("reader_high_contrast", highContrast).apply();
+            paintContrast.run();
+            applyContrast();
+        });
+
+        root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        webView.loadUrl(url);
+    }
+
+    View getView() {
+        return root;
+    }
+
+    String getCurrentUrl() {
+        return currentUrl;
+    }
+
+    private void applyContrast() {
+        webView.evaluateJavascript(highContrast ? HC_JS_ON : HC_JS_OFF, null);
+    }
+
+    void handleVolumeKey(int direction) {
+        String key = direction > 0 ? "ArrowRight" : "ArrowLeft";
+        int keyCode = direction > 0 ? 39 : 37;
+        String js = "(function(){"
+                + "var e=new KeyboardEvent('keydown',{key:'" + key + "',code:'" + key + "',keyCode:" + keyCode + ",which:" + keyCode + ",bubbles:true});"
+                + "document.dispatchEvent(e);"
+                + "})();";
+        webView.evaluateJavascript(js, null);
+        int step = Math.max(120, (int) (webView.getHeight() * 0.85f));
+        webView.scrollBy(0, direction * step);
+    }
+
+    void destroy() {
+        webView.stopLoading();
+        webView.setWebViewClient(new WebViewClient());
+        webView.destroy();
+    }
+}

@@ -128,6 +128,8 @@ public final class MainActivity extends Activity {
     private Button detailDownloadBtn;
     private Runnable loadMoreTrigger;
     private View lastErrorAction;
+    private OnlineReaderView readerView;
+    private JSONObject currentDetailBook;
 
     private static final class PendingDownload {
         final String host, extension, fileName, mime, bookKey;
@@ -193,12 +195,15 @@ public final class MainActivity extends Activity {
         if (active != null) active.cancel(true);
         if (healthJob != null) healthJob.cancel(true);
         if (enrichJob != null) enrichJob.cancel(true);
+        if (readerView != null) { readerView.destroy(); readerView = null; }
         worker.shutdownNow(); probes.shutdownNow(); images.shutdownNow(); downloads.shutdownNow(); enricher.shutdownNow();
         super.onDestroy();
     }
 
     @Override public void onBackPressed() {
-        if (screen.equals("about")) {
+        if (screen.equals("reader")) {
+            closeEmbeddedReader();
+        } else if (screen.equals("about")) {
             settings();
         } else if (screen.equals("detail") && session != null) {
             if (detailFromDiscover) discover(); else search();
@@ -214,15 +219,22 @@ public final class MainActivity extends Activity {
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (scroll != null && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
-            stepScroll(keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1);
-            return true;
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            int dir = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1;
+            if (screen.equals("reader") && readerView != null) {
+                readerView.handleVolumeKey(dir);
+                return true;
+            }
+            if (scroll != null) {
+                stepScroll(dir);
+                return true;
+            }
         }
         return super.onKeyDown(keyCode, event);
     }
 
     @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (scroll != null && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) return true;
+        if ((scroll != null || readerView != null) && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) return true;
         return super.onKeyUp(keyCode, event);
     }
 
@@ -241,6 +253,10 @@ public final class MainActivity extends Activity {
     }
 
     private void frame(String id, String headingText) {
+        if (readerView != null) {
+            readerView.destroy();
+            readerView = null;
+        }
         if (scroll != null) {
             if ("search".equals(screen)) searchScrollY = scroll.getScrollY();
             else if ("discover".equals(screen)) discoverScrollY = scroll.getScrollY();
@@ -609,10 +625,7 @@ public final class MainActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this).setTitle("Poslední hledání")
-                .setItems(list.toArray(new String[0]), (d, i) -> {
-                    String chosen = list.get(i);
-                    searchByQuery(chosen);
-                })
+                .setItems(list.toArray(new String[0]), (d, i) -> searchByQuery(list.get(i)))
                 .setNeutralButton("Vymazat vše", (d, w) -> saveRecentSearches(Collections.emptyList()))
                 .setNegativeButton("Zavřít", null).show();
     }
@@ -1072,6 +1085,7 @@ public final class MainActivity extends Activity {
 
     private void detail(JSONObject b, boolean fromDiscover) {
         detailFromDiscover = fromDiscover;
+        currentDetailBook = b;
         frame("detail", "Detail knihy");
         final String ck = Api.val(b, "id") + ":" + Api.val(b, "hash");
         detailBookKey = ck;
@@ -1130,6 +1144,7 @@ public final class MainActivity extends Activity {
         if (cached != null && !BookRenderer.cleanMeta(Api.val(cached, "description")).isEmpty()) {
             BookRenderer.mergeBookFields(b, cached);
             selected[0] = b;
+            currentDetailBook = b;
             BookRenderer.fillDetail(this, fields, b, showCovers, this::loadCover, metaClick);
             return;
         }
@@ -1141,6 +1156,7 @@ public final class MainActivity extends Activity {
                 }
                 detailCache.put(ck, d);
                 selected[0] = d;
+                currentDetailBook = d;
                 if (!downloadedBooks.containsKey(ck)) {
                     String dExt = BookRenderer.cleanMeta(Api.val(d, "extension")).toUpperCase(Locale.ROOT);
                     if (!dExt.isEmpty()) dlBtn.setText("Stáhnout (" + dExt + ")");
@@ -1184,7 +1200,7 @@ public final class MainActivity extends Activity {
         if (session == null || host.isEmpty()) { message("Nejprve se přihlas."); return; }
         String direct = extractReaderUrl(book);
         if (!direct.isEmpty()) {
-            launchBrowserUrl(direct);
+            openEmbeddedReader(direct);
             return;
         }
         String id = Api.val(book, "id"), hash = Api.val(book, "hash");
@@ -1206,7 +1222,40 @@ public final class MainActivity extends Activity {
             String href = BookRenderer.cleanMeta(Api.val(d, "href"));
             if (!href.isEmpty()) return Api.origin(target) + (href.startsWith("/") ? href : "/" + href);
             throw new Api.Failure(0, "Online čtečka není pro tuto knihu na tomto zrcadle dostupná.");
-        }, this::launchBrowserUrl);
+        }, this::openEmbeddedReader);
+    }
+
+    private void openEmbeddedReader(String url) {
+        String resolved = url.startsWith("/") ? Api.origin(host) + url : url;
+        if (readerView != null) {
+            readerView.destroy();
+            readerView = null;
+        }
+        scroll = null;
+        screen = "reader";
+        readerView = new OnlineReaderView(
+                this,
+                resolved,
+                host,
+                session,
+                this::closeEmbeddedReader,
+                () -> launchBrowserUrl(readerView != null ? readerView.getCurrentUrl() : resolved)
+        );
+        setContentView(readerView.getView());
+    }
+
+    private void closeEmbeddedReader() {
+        if (readerView != null) {
+            readerView.destroy();
+            readerView = null;
+        }
+        if (currentDetailBook != null && session != null) {
+            detail(currentDetailBook, detailFromDiscover);
+        } else if (session != null) {
+            search();
+        } else {
+            login();
+        }
     }
 
     private void launchBrowserUrl(String url) {
