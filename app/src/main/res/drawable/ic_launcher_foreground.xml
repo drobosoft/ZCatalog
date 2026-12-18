@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer sharp border ring / frame (E-Ink high contrast) -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 54,20 C 35.2,20 20,35.2 20,54 C 20,72.8 35.2,88 54,88 C 72.8,88 88,72.8 88,54 C 88,35.2 72.8,20 54,20 Z M 54,24 C 70.6,24 84,37.4 84,54 C 84,70.6 70.6,84 54,84 C 37.4,84 24,70.6 24,54 C 24,37.4 37.4,24 54,24 Z" />
+
+    <!-- Open book left page -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 33,40 C 40,38 47,41 53,44 L 53,74 C 47,71 40,68 33,70 Z" />
+
+    <!-- Open book right page -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 75,40 C 68,38 61,41 55,44 L 55,74 C 61,71 68,68 75,70 Z" />
+
+    <!-- White inner page details -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 36,43 C 41.5,41.5 47,43.5 51,46 L 51,71 C 47,69 41.5,67 36,68.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 72,43 C 66.5,41.5 61,43.5 57,46 L 57,71 C 61,69 66.5,67 72,68.5 Z" />
+
+    <!-- "Z" logo emblem on left page -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 39,48 L 47,48 L 47,51 L 42.5,57 L 47,57 L 47,59 L 39,59 L 39,56 L 43.5,50 L 39,50 Z" />
+
+    <!-- Lines / text representation on right page -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 60,48 L 69,48 L 69,50 L 60,50 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 60,52.5 L 69,52.5 L 69,54.5 L 60,54.5 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 60,57 L 66,57 L 66,59 L 60,59 Z" />
+
+    <!-- Bookmark ribbon -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M 52,36 L 56,36 L 56,48 L 54,46 L 52,48 Z" />
+</vector>
