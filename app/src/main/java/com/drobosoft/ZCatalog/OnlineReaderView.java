@@ -1,69 +1,49 @@
 package com.drobosoft.ZCatalog;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
-import android.net.http.SslError;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
-import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
-import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 final class OnlineReaderView {
     private static final String HC_JS_ON =
             "(function(){"
-            + "var css='html,body,main,article,section,p,span,li,h1,h2,h3,h4,h5,h6,td,th{background-color:#FFFFFF !important;color:#000000 !important;text-shadow:none !important;box-shadow:none !important;}'"
-            + "+'a{color:#000000 !important;text-decoration:underline !important;}'"
-            + "+'img,canvas,svg{filter:grayscale(100%) contrast(1.55) !important;}'"
-            + "+'*{transition:none !important;animation:none !important;}';"
-            + "function apply(doc){if(!doc||!doc.head)return;var s=doc.getElementById('zcatalog-eink-hc');"
-            + "if(!s){s=doc.createElement('style');s.id='zcatalog-eink-hc';doc.head.appendChild(s);}s.textContent=css;}"
-            + "apply(document);"
-            + "try{var frames=document.querySelectorAll('iframe');for(var i=0;i<frames.length;i++){try{apply(frames[i].contentDocument);}catch(e){}}}catch(e){}"
+            + "var css='html{filter:grayscale(100%) contrast(1.35) !important;}';"
+            + "var s=document.getElementById('zcatalog-eink-hc');"
+            + "if(!s){s=document.createElement('style');s.id='zcatalog-eink-hc';if(document.head)document.head.appendChild(s);}"
+            + "if(s)s.textContent=css;"
             + "})();";
 
     private static final String HC_JS_OFF =
             "(function(){"
-            + "function remove(doc){if(!doc)return;var s=doc.getElementById('zcatalog-eink-hc');if(s)s.remove();}"
-            + "remove(document);"
-            + "try{var frames=document.querySelectorAll('iframe');for(var i=0;i<frames.length;i++){try{remove(frames[i].contentDocument);}catch(e){}}}catch(e){}"
+            + "var s=document.getElementById('zcatalog-eink-hc');"
+            + "if(s)s.remove();"
             + "})();";
 
     private final LinearLayout root;
     private final WebView webView;
     private final Map<String, String> headers;
-    private final List<String> logs = new ArrayList<>();
     private boolean highContrast;
     private String currentUrl;
 
     @SuppressLint("SetJavaScriptEnabled")
     OnlineReaderView(MainActivity activity, String url, String mirrorHost, Api.Session session, Runnable onBack, Runnable onOpenExternal) {
         this.currentUrl = url;
-        this.highContrast = activity.prefs.getBoolean("reader_high_contrast", true);
+        this.highContrast = activity.prefs.getBoolean("reader_high_contrast", false);
         this.headers = buildHeaders(session);
-        log("INIT url=" + url);
-        log("MIRROR=" + mirrorHost + " session=" + (session != null ? "yes" : "no"));
 
         root = UiKit.column(activity);
         if (Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
@@ -92,32 +72,18 @@ final class OnlineReaderView {
         progressLabel.setTextSize(12);
         progressLabel.setTextColor(UiKit.SECONDARY_TEXT);
         progressLabel.setGravity(Gravity.CENTER);
-        progressLabel.setPadding(UiKit.dp(activity, 4), 0, UiKit.dp(activity, 4), 0);
+        progressLabel.setPadding(UiKit.dp(activity, 6), 0, UiKit.dp(activity, 6), 0);
         topBar.addView(progressLabel, new LinearLayout.LayoutParams(0, -2, 1));
-
-        Button logBtn = new Button(activity);
-        logBtn.setText("LOG");
-        logBtn.setAllCaps(false);
-        logBtn.setTextSize(12);
-        logBtn.setTypeface(null, Typeface.BOLD);
-        logBtn.setMinWidth(0);
-        logBtn.setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 4), UiKit.dp(activity, 8), UiKit.dp(activity, 4));
-        UiKit.styleInteractive(activity, logBtn, true, false, 1f, 6);
-        logBtn.setMinimumHeight(UiKit.dp(activity, 38));
-        logBtn.setOnClickListener(v -> showLogs(activity));
-        LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(-2, -2);
-        logLp.rightMargin = UiKit.dp(activity, 6);
-        topBar.addView(logBtn, logLp);
 
         Button contrastBtn = new Button(activity);
         contrastBtn.setAllCaps(false);
         contrastBtn.setTextSize(12);
         contrastBtn.setTypeface(null, Typeface.BOLD);
         contrastBtn.setMinWidth(0);
-        contrastBtn.setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 4), UiKit.dp(activity, 8), UiKit.dp(activity, 4));
+        contrastBtn.setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4));
         contrastBtn.setMinimumHeight(UiKit.dp(activity, 38));
         Runnable paintContrast = () -> {
-            contrastBtn.setText(highContrast ? "HC: ZAP" : "HC: VYP");
+            contrastBtn.setText(highContrast ? "KONTRAST: ZAP" : "KONTRAST: VYP");
             UiKit.styleInteractive(activity, contrastBtn, true, highContrast, 1.5f, 6);
             contrastBtn.setMinimumHeight(UiKit.dp(activity, 38));
         };
@@ -127,12 +93,12 @@ final class OnlineReaderView {
         topBar.addView(contrastBtn, cLp);
 
         Button extBtn = new Button(activity);
-        extBtn.setText("Web");
+        extBtn.setText("Prohlížeč");
         extBtn.setAllCaps(false);
         extBtn.setTextSize(12);
         extBtn.setTypeface(null, Typeface.BOLD);
         extBtn.setMinWidth(0);
-        extBtn.setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 4), UiKit.dp(activity, 8), UiKit.dp(activity, 4));
+        extBtn.setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4));
         UiKit.styleInteractive(activity, extBtn, true, false, 1f, 6);
         extBtn.setMinimumHeight(UiKit.dp(activity, 38));
         extBtn.setOnClickListener(v -> onOpenExternal.run());
@@ -155,7 +121,6 @@ final class OnlineReaderView {
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        log("UA=" + ws.getUserAgentString());
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -180,19 +145,9 @@ final class OnlineReaderView {
             @Override public void onProgressChanged(WebView view, int newProgress) {
                 progressLabel.setText(newProgress < 100 ? "Načítám " + newProgress + " %" : "");
             }
-
-            @Override public boolean onConsoleMessage(ConsoleMessage cm) {
-                log("JS [" + cm.messageLevel() + "] " + cm.message() + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
-                return true;
-            }
         });
 
         webView.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView view, String startedUrl, android.graphics.Bitmap favicon) {
-                log("START " + startedUrl);
-                super.onPageStarted(view, startedUrl, favicon);
-            }
-
             @Override public void doUpdateVisitedHistory(WebView view, String loadedUrl, boolean isReload) {
                 if (loadedUrl != null) currentUrl = loadedUrl;
                 super.doUpdateVisitedHistory(view, loadedUrl, isReload);
@@ -201,23 +156,7 @@ final class OnlineReaderView {
             @Override public void onPageFinished(WebView view, String loadedUrl) {
                 currentUrl = loadedUrl;
                 progressLabel.setText("");
-                log("FINISH " + loadedUrl);
                 applyContrast();
-            }
-
-            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                log("NET_ERR " + error.getErrorCode() + " " + error.getDescription() + " -> " + request.getUrl());
-                super.onReceivedError(view, request, error);
-            }
-
-            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
-                log("HTTP_ERR " + errorResponse.getStatusCode() + " " + errorResponse.getReasonPhrase() + " -> " + request.getUrl());
-                super.onReceivedHttpError(view, request, errorResponse);
-            }
-
-            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                log("SSL_ERR " + error.getPrimaryError() + " -> " + error.getUrl());
-                super.onReceivedSslError(view, handler, error);
             }
         });
 
@@ -230,29 +169,6 @@ final class OnlineReaderView {
 
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         webView.loadUrl(url, headers);
-    }
-
-    private void log(String entry) {
-        if (logs.size() >= 120) logs.remove(0);
-        logs.add(entry);
-    }
-
-    private void showLogs(MainActivity activity) {
-        StringBuilder sb = new StringBuilder();
-        for (String line : logs) sb.append(line).append('\n');
-        String text = sb.length() == 0 ? "(žádné záznamy)" : sb.toString();
-        new AlertDialog.Builder(activity)
-                .setTitle("Reader debug log")
-                .setMessage(text)
-                .setPositiveButton("Kopírovat", (d, w) -> {
-                    ClipboardManager cb = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cb != null) {
-                        cb.setPrimaryClip(ClipData.newPlainText("ZCatalog Reader Log", text));
-                        activity.message("Log zkopírován do schránky.");
-                    }
-                })
-                .setNegativeButton("Zavřít", null)
-                .show();
     }
 
     private static Map<String, String> buildHeaders(Api.Session session) {
