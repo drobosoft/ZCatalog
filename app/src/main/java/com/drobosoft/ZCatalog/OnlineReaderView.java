@@ -9,7 +9,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -133,12 +132,14 @@ final class OnlineReaderView {
         cm.setAcceptThirdPartyCookies(webView, true);
         if (session != null) {
             if (mirrorHost != null && !mirrorHost.isEmpty()) {
+                cm.setCookie(mirrorHost, "remix_userId=" + session.id + "; Path=/");
                 cm.setCookie(mirrorHost, "remix_userid=" + session.id + "; Path=/");
                 cm.setCookie(mirrorHost, "remix_userkey=" + session.key + "; Path=/");
             }
             Uri parsed = Uri.parse(url);
             if (parsed.getHost() != null) {
                 String origin = "https://" + parsed.getHost();
+                cm.setCookie(origin, "remix_userId=" + session.id + "; Path=/");
                 cm.setCookie(origin, "remix_userid=" + session.id + "; Path=/");
                 cm.setCookie(origin, "remix_userkey=" + session.key + "; Path=/");
             }
@@ -152,14 +153,9 @@ final class OnlineReaderView {
         });
 
         webView.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri u = request.getUrl();
-                if (u != null && ("https".equalsIgnoreCase(u.getScheme()) || "http".equalsIgnoreCase(u.getScheme()))) {
-                    currentUrl = u.toString();
-                    view.loadUrl(currentUrl, headers);
-                    return true;
-                }
-                return true;
+            @Override public void doUpdateVisitedHistory(WebView view, String loadedUrl, boolean isReload) {
+                if (loadedUrl != null) currentUrl = loadedUrl;
+                super.doUpdateVisitedHistory(view, loadedUrl, isReload);
             }
 
             @Override public void onPageFinished(WebView view, String loadedUrl) {
@@ -185,14 +181,15 @@ final class OnlineReaderView {
         if (session != null) {
             h.put("remix-userid", session.id);
             h.put("remix-userkey", session.key);
-            h.put("Cookie", "remix_userid=" + session.id + "; remix_userkey=" + session.key);
+            h.put("Cookie", "remix_userId=" + session.id + "; remix_userid=" + session.id + "; remix_userkey=" + session.key);
         }
+        h.put("Authorization", "aMaaSIA86Uq8mOzt");
         h.put("source", "android");
-        h.put("android-app-language", "en");
-        h.put("android-app-version", "1.11.4");
-        h.put("app-version", "1.11.4");
-        h.put("android-os-version", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "11");
-        h.put("android-mobile-version", Build.MODEL != null ? Build.MODEL : "Android");
+        h.put("ANDROID-APP-LANGUAGE", "en");
+        h.put("ANDROID-APP-VERSION", "1.11.4");
+        h.put("appversion", "1.11.4");
+        h.put("ANDROID-OS-VERSION", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "11");
+        h.put("ANDROID-MOBILE-VERSION", Build.MODEL != null ? Build.MODEL : "Android");
         return h;
     }
 
