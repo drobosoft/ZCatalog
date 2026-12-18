@@ -8,6 +8,7 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -15,6 +16,8 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 final class OnlineReaderView {
     private static final String HC_JS_ON =
@@ -38,6 +41,7 @@ final class OnlineReaderView {
 
     private final LinearLayout root;
     private final WebView webView;
+    private final Map<String, String> headers;
     private boolean highContrast;
     private String currentUrl;
 
@@ -45,6 +49,7 @@ final class OnlineReaderView {
     OnlineReaderView(MainActivity activity, String url, String mirrorHost, Api.Session session, Runnable onBack, Runnable onOpenExternal) {
         this.currentUrl = url;
         this.highContrast = activity.prefs.getBoolean("reader_high_contrast", true);
+        this.headers = buildHeaders(session);
 
         root = UiKit.column(activity);
         if (Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
@@ -68,8 +73,13 @@ final class OnlineReaderView {
         backBtn.setOnClickListener(v -> onBack.run());
         topBar.addView(backBtn);
 
-        TextView spacer = new TextView(activity);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView progressLabel = new TextView(activity);
+        progressLabel.setText("Načítám…");
+        progressLabel.setTextSize(12);
+        progressLabel.setTextColor(UiKit.SECONDARY_TEXT);
+        progressLabel.setGravity(Gravity.CENTER);
+        progressLabel.setPadding(UiKit.dp(activity, 6), 0, UiKit.dp(activity, 6), 0);
+        topBar.addView(progressLabel, new LinearLayout.LayoutParams(0, -2, 1));
 
         Button contrastBtn = new Button(activity);
         contrastBtn.setAllCaps(false);
@@ -111,10 +121,12 @@ final class OnlineReaderView {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -133,18 +145,26 @@ final class OnlineReaderView {
             cm.flush();
         }
 
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int newProgress) {
+                progressLabel.setText(newProgress < 100 ? "Načítám " + newProgress + " %" : "");
+            }
+        });
+
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if (u != null && ("https".equalsIgnoreCase(u.getScheme()) || "http".equalsIgnoreCase(u.getScheme()))) {
                     currentUrl = u.toString();
-                    return false;
+                    view.loadUrl(currentUrl, headers);
+                    return true;
                 }
                 return true;
             }
 
             @Override public void onPageFinished(WebView view, String loadedUrl) {
                 currentUrl = loadedUrl;
+                progressLabel.setText("");
                 applyContrast();
             }
         });
@@ -157,7 +177,23 @@ final class OnlineReaderView {
         });
 
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1.0f));
-        webView.loadUrl(url);
+        webView.loadUrl(url, headers);
+    }
+
+    private static Map<String, String> buildHeaders(Api.Session session) {
+        Map<String, String> h = new LinkedHashMap<>();
+        if (session != null) {
+            h.put("remix-userid", session.id);
+            h.put("remix-userkey", session.key);
+            h.put("Cookie", "remix_userid=" + session.id + "; remix_userkey=" + session.key);
+        }
+        h.put("source", "android");
+        h.put("android-app-language", "en");
+        h.put("android-app-version", "1.11.4");
+        h.put("app-version", "1.11.4");
+        h.put("android-os-version", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "11");
+        h.put("android-mobile-version", Build.MODEL != null ? Build.MODEL : "Android");
+        return h;
     }
 
     View getView() {
@@ -176,6 +212,8 @@ final class OnlineReaderView {
         String key = direction > 0 ? "ArrowRight" : "ArrowLeft";
         int keyCode = direction > 0 ? 39 : 37;
         String js = "(function(){"
+                + "var v=document.querySelector('#viewer');"
+                + "if(v){v.scrollTop+=" + (direction * 500) + ";}"
                 + "var e=new KeyboardEvent('keydown',{key:'" + key + "',code:'" + key + "',keyCode:" + keyCode + ",which:" + keyCode + ",bubbles:true});"
                 + "document.dispatchEvent(e);"
                 + "})();";
@@ -187,6 +225,7 @@ final class OnlineReaderView {
     void destroy() {
         webView.stopLoading();
         webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(null);
         webView.destroy();
     }
 }
