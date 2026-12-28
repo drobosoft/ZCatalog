@@ -72,9 +72,9 @@ public final class MainActivity extends Activity {
     static final int PICK_DOWNLOAD_DIR = 4713;
 
     private static final String[] LANG = {"czech", "slovak", "english", "german", "french", "spanish", "italian", "polish", "ukrainian", "russian", "chinese", "japanese"};
-    private static final String[] LANG_LABEL = {"Čeština", "Slovenština", "Angličtina", "Němčina", "Francouzština", "Španělština", "Italština", "Polština", "Ukrajinština", "Ruština", "Čínština", "Japonština"};
+    private static final String[] LANG_LABEL = {"Czech", "Slovak", "English", "German", "French", "Spanish", "Italian", "Polish", "Ukrainian", "Russian", "Chinese", "Japanese"};
     private static final String[] FORMATS = {"EPUB", "PDF", "MOBI", "AZW", "AZW3", "FB2", "DJV", "DJVU", "TXT", "RTF", "CBZ", "LIT"};
-    private static final String[] ORDER_LABELS = {"Nejlepší shoda", "Popularita", "Nejnověji přidané", "Název (A–Z)", "Název (Z–A)", "Rok (od nejnovějšího)", "Rok (od nejstaršího)"};
+    private static final String[] ORDER_LABELS = {"Best match", "Most popular", "Recently added", "Title (A–Z)", "Title (Z–A)", "Year (newest)", "Year (oldest)"};
     private static final String[] ORDER_VALUES = {"", "popular", "date", "title", "title_desc", "year_desc", "year_asc"};
 
     private final ExecutorService downloads = Executors.newSingleThreadExecutor();
@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
     private Future<?> active, healthJob, enrichJob;
     private int generation, healthGeneration, page, homeTab;
     private int searchScrollY, homeScrollY;
-    String host = "", screen = "", query = "", health = "Neověřeno", quotaText = "", resultKey = "", order = "";
+    String host = "", screen = "", query = "", health = "Unverified", quotaText = "", resultKey = "", order = "";
     String downloadTreeUri = "";
     boolean autoCheck, remember, article, more, showCovers, authorFolders, inSearchResults;
     String nameFormat = FileNames.DEFAULT;
@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
 
         if (!host.isEmpty()) {
             try { session = vault.load(host); }
-            catch (Exception e) { health = "Uložená relace není dostupná. Přihlas se znovu."; }
+            catch (Exception e) { health = "Saved session unavailable. Please sign in again."; }
         }
         if (session != null) refreshQuota();
         if (host.isEmpty()) settings();
@@ -251,7 +251,7 @@ public final class MainActivity extends Activity {
         }
         String lastUrl = prefs.getString("last_reader_url", "").trim();
         if (lastUrl.isEmpty()) {
-            message("Zatím nebyla otevřena žádná kniha ve čtečce.");
+            message("No book has been opened in the reader yet.");
             return;
         }
         openEmbeddedReader(lastUrl);
@@ -352,7 +352,7 @@ public final class MainActivity extends Activity {
             topBtn.setImageResource(R.drawable.ic_arrow_up);
             topBtn.setColorFilter(Color.BLACK);
             topBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            topBtn.setContentDescription("Nahoru");
+            topBtn.setContentDescription("Scroll to top");
             topBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10));
             UiKit.styleInteractive(this, topBtn, false, false, 1.5f, 8);
             topBtn.setMinimumHeight(UiKit.dp(this, 42));
@@ -381,7 +381,7 @@ public final class MainActivity extends Activity {
 
     private void setHealthLabel() {
         if (status != null) {
-            String h = host.isEmpty() ? "Server není nastaven" : host.replaceFirst("^https://", "");
+            String h = host.isEmpty() ? "Server not set" : host.replaceFirst("^https://", "");
             String q = quotaText.isEmpty() ? "" : " · " + quotaText;
             status.setText(h + " · " + health + q);
         }
@@ -402,9 +402,9 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || !targetHost.equals(host) || session != targetSession) return;
                         if (p.downloadsToday >= 0 && p.downloadsLimit >= 0) {
-                            quotaText = "Kvóta: " + p.downloadsToday + "/" + p.downloadsLimit;
+                            quotaText = "Quota: " + p.downloadsToday + "/" + p.downloadsLimit;
                         } else if (p.downloadsLimit >= 0) {
-                            quotaText = "Limit: " + p.downloadsLimit + "/den";
+                            quotaText = "Limit: " + p.downloadsLimit + "/day";
                         } else {
                             quotaText = "";
                         }
@@ -419,10 +419,10 @@ public final class MainActivity extends Activity {
 
     private static String error(Exception e) {
         if (e instanceof Api.Failure || e instanceof IllegalArgumentException) return e.getMessage();
-        if (e instanceof SSLException) return "Nepodařilo se ověřit TLS spojení. Zkontroluj doménu.";
-        if (e instanceof UnknownHostException) return "Doména nebyla nalezena (DNS). Zkontroluj připojení nebo adresu serveru.";
-        if (e instanceof SocketTimeoutException) return "Server včas neodpověděl (timeout). Zkus to znovu nebo vyber jiné zrcadlo.";
-        return "Požadavek se nepodařilo dokončit. Zkontroluj připojení a nastavení.";
+        if (e instanceof SSLException) return "Could not verify TLS connection. Check the domain.";
+        if (e instanceof UnknownHostException) return "Domain not found (DNS). Check your connection or server address.";
+        if (e instanceof SocketTimeoutException) return "Server timed out. Try again or pick another mirror.";
+        return "Request failed. Check your connection and settings.";
     }
 
     private void showErrorAction(TextView feedback, Exception e) {
@@ -440,10 +440,10 @@ public final class MainActivity extends Activity {
         UiKit.flat(this, actionBtn, true, true);
 
         if (sessionExp) {
-            actionBtn.setText("Znovu se přihlásit");
+            actionBtn.setText("Sign in again");
             actionBtn.setOnClickListener(v -> logout());
         } else {
-            actionBtn.setText("Najít jiné zrcadlo");
+            actionBtn.setText("Find another mirror");
             actionBtn.setOnClickListener(v -> {
                 settings();
                 checkServer(true, null);
@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
         }
         final int token = ++generation;
         if (trigger != null) trigger.setEnabled(false);
-        if (feedback != null) feedback.setText("Načítám…");
+        if (feedback != null) feedback.setText("Loading…");
         active = worker.submit(() -> {
             try {
                 T value = job.run();
@@ -478,7 +478,7 @@ public final class MainActivity extends Activity {
                     done.accept(value);
                 });
             } catch (Exception e) {
-                if (token == generation) Log.e(TAG, "Chyba při provádění úlohy: " + e.getMessage(), e);
+                if (token == generation) Log.e(TAG, "Task error: " + e.getMessage(), e);
                 runOnUiThread(() -> {
                     if (token != generation || isFinishing()) return;
                     loadingMore = false;
@@ -499,42 +499,42 @@ public final class MainActivity extends Activity {
     }
 
     void login() {
-        frame("login", "Přihlášení");
+        frame("login", "Sign in");
         LinearLayout card = UiKit.cardGroup(this);
         if (host.isEmpty()) {
-            card.addView(UiKit.text(this, "Nejprve vyber a ověř doménu v Nastavení.", 15));
-            UiKit.button(this, card, "Otevřít nastavení serveru", true, this::settings);
+            card.addView(UiKit.text(this, "First choose and verify a domain in Settings.", 15));
+            UiKit.button(this, card, "Open server settings", true, this::settings);
             body.addView(card, UiKit.gap(this));
             return;
         }
         if (session != null) {
-            card.addView(UiKit.text(this, "Jsi přihlášený k serveru " + host + ".", 15));
-            UiKit.button(this, card, "Přejít do knihovny", true, this::search);
+            card.addView(UiKit.text(this, "You are signed in to " + host + ".", 15));
+            UiKit.button(this, card, "Go to library", true, this::search);
             body.addView(card, UiKit.gap(this));
             return;
         }
-        card.addView(UiKit.secondaryText(this, "Přihlašovací údaje se odešlou pouze na " + host + ".", 13));
-        EditText email = UiKit.field(this, card, "E-mail", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText password = UiKit.field(this, card, "Heslo", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        card.addView(UiKit.secondaryText(this, "Credentials are sent only to " + host + ".", 13));
+        EditText email = UiKit.field(this, card, "Email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText password = UiKit.field(this, card, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         email.setSaveEnabled(false);
         password.setSaveEnabled(false);
 
         final boolean[] keepChecked = {remember};
-        UiKit.toggleRow(this, card, "Zapamatovat šifrovanou relaci", remember, on -> keepChecked[0] = on);
+        UiKit.toggleRow(this, card, "Remember encrypted session", remember, on -> keepChecked[0] = on);
 
         TextView info = UiKit.text(this, "", 14);
         card.addView(info);
 
-        Button go = UiKit.button(this, card, "Přihlásit se", true, () -> {});
+        Button go = UiKit.button(this, card, "Sign in", true, () -> {});
         go.setOnClickListener(v -> {
             hideKeyboard();
             String e = email.getText().toString().trim(), pw = password.getText().toString(), target = host;
-            if (e.isEmpty() || pw.isEmpty()) { info.setText("Vyplň e-mail a heslo."); return; }
+            if (e.isEmpty() || pw.isEmpty()) { info.setText("Enter email and password."); return; }
             boolean save = keepChecked[0];
             password.getText().clear();
             run(go, info, () -> Api.login(target, e, pw), s -> finishLogin(target, s, save));
         });
-        UiKit.button(this, card, "Použít existující relaci (cookies)", false, this::importSession);
+        UiKit.button(this, card, "Use existing session (cookies)", false, this::importSession);
         body.addView(card, UiKit.gap(this));
     }
 
@@ -546,8 +546,8 @@ public final class MainActivity extends Activity {
         try {
             if (save) vault.save(target, s); else vault.clear();
         } catch (Exception ex) {
-            Log.e(TAG, "Uložení do KeyStore se nezdařilo", ex);
-            message("Přihlášeno, ale nastavení uložené relace se nepodařilo změnit.");
+            Log.e(TAG, "KeyStore save failed", ex);
+            message("Signed in, but could not update saved session.");
         }
         refreshQuota();
         search();
@@ -555,10 +555,10 @@ public final class MainActivity extends Activity {
 
     private void importSession() {
         if (host.isEmpty() || session != null) { login(); return; }
-        frame("import", "Import relace");
+        frame("import", "Import session");
         final String target = host;
         LinearLayout card = UiKit.cardGroup(this);
-        card.addView(UiKit.secondaryText(this, "Použij pouze hodnoty ze svého účtu pro doménu: " + target + "\nVlož jednotlivé hodnoty, nikoli celý řádek Cookie.", 13));
+        card.addView(UiKit.secondaryText(this, "Use only values from your account for domain: " + target + "\nPaste individual values, not the full Cookie header.", 13));
         EditText id = UiKit.field(this, card, "remix_userid", InputType.TYPE_CLASS_NUMBER);
         EditText key = UiKit.field(this, card, "remix_userkey", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         for (EditText input : new EditText[]{id, key}) {
@@ -569,31 +569,31 @@ public final class MainActivity extends Activity {
         key.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(512)});
 
         final boolean[] keepChecked = {remember};
-        UiKit.toggleRow(this, card, "Zapamatovat šifrovanou relaci", remember, on -> keepChecked[0] = on);
+        UiKit.toggleRow(this, card, "Remember encrypted session", remember, on -> keepChecked[0] = on);
 
         TextView info = UiKit.text(this, "", 14);
         card.addView(info);
 
-        Button go = UiKit.button(this, card, "Ověřit a přihlásit se", true, () -> {});
+        Button go = UiKit.button(this, card, "Verify & sign in", true, () -> {});
         go.setOnClickListener(v -> {
             hideKeyboard();
             final Api.Session candidate;
             try { candidate = new Api.Session(id.getText().toString().trim(), key.getText().toString().trim()); }
             catch (IllegalArgumentException ex) {
-                info.setText("Zkontroluj číselné ID a samotnou hodnotu klíče relace.");
+                info.setText("Check the numeric ID and session key value.");
                 return;
             }
             final boolean save = keepChecked[0];
             key.getText().clear();
             run(go, info, () -> Api.verifyImportedSession(target, candidate), s -> finishLogin(target, s, save));
         });
-        UiKit.button(this, card, "Zpět k přihlášení heslem", false, this::login);
+        UiKit.button(this, card, "Back to password sign in", false, this::login);
         body.addView(card, UiKit.gap(this));
     }
 
     void logout() {
         try { vault.clear(); }
-        catch (Exception e) { message("Uloženou relaci se nepodařilo odstranit. Vymaž data aplikace v Androidu."); return; }
+        catch (Exception e) { message("Could not remove saved session. Clear app data in Android settings."); return; }
         if (readerView != null) { readerView.destroy(); readerView = null; activeReaderUrl = ""; }
         session = null; quotaText = ""; results.clear(); totalResultsLabel = ""; resultKey = ""; query = ""; queryField = null;
         inSearchResults = false; searchScrollY = 0; homeScrollY = 0;
@@ -676,7 +676,7 @@ public final class MainActivity extends Activity {
             historyDropdown.addView(line, new LinearLayout.LayoutParams(-1, UiKit.dp(this, 1)));
 
             TextView clearAll = new TextView(this);
-            clearAll.setText("Vymazat historii");
+            clearAll.setText("Clear history");
             clearAll.setTextSize(12);
             clearAll.setTypeface(null, Typeface.BOLD);
             clearAll.setTextColor(UiKit.SECONDARY_TEXT);
@@ -759,32 +759,32 @@ public final class MainActivity extends Activity {
         LinearLayout content = UiKit.column(this);
         content.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 12));
 
-        TextView orderLabel = UiKit.sectionTitle(this, "Řazení");
+        TextView orderLabel = UiKit.sectionTitle(this, "Sort by");
         ((LinearLayout.LayoutParams) orderLabel.getLayoutParams()).topMargin = UiKit.dp(this, 4);
         content.addView(orderLabel);
 
         Button orderBtn = UiKit.button(this, content, orderTitle(draftOrder[0]) + " ▾", false, () -> {});
-        orderBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Řazení výsledků")
+        orderBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Sort results")
                 .setItems(ORDER_LABELS, (dialog, idx) -> {
                     draftOrder[0] = ORDER_VALUES[idx];
                     orderBtn.setText(orderTitle(draftOrder[0]) + " ▾");
                 }).show());
 
-        content.addView(UiKit.sectionTitle(this, "Typ obsahu"));
-        UiKit.toggleRow(this, content, "Pouze vědecké články", draftArticle[0], on -> draftArticle[0] = on);
+        content.addView(UiKit.sectionTitle(this, "Content type"));
+        UiKit.toggleRow(this, content, "Scientific articles only", draftArticle[0], on -> draftArticle[0] = on);
 
-        content.addView(UiKit.sectionTitle(this, "Jazyky"));
+        content.addView(UiKit.sectionTitle(this, "Languages"));
         addChipGrid(content, LANG_LABEL, LANG, draftLangs, 2);
 
-        content.addView(UiKit.sectionTitle(this, "Formáty"));
+        content.addView(UiKit.sectionTitle(this, "Formats"));
         addChipGrid(content, FORMATS, FORMATS, draftFormats, 3);
 
         sv.addView(content);
 
         new AlertDialog.Builder(this)
-                .setTitle("Filtry vyhledávání")
+                .setTitle("Search filters")
                 .setView(sv)
-                .setPositiveButton("Použít", (d, w) -> {
+                .setPositiveButton("Apply", (d, w) -> {
                     langs.clear(); langs.addAll(draftLangs);
                     formats.clear(); formats.addAll(draftFormats);
                     article = draftArticle[0];
@@ -796,7 +796,7 @@ public final class MainActivity extends Activity {
                     resultKey = "";
                     search(inSearchResults && !query.trim().isEmpty());
                 })
-                .setNeutralButton("Vymazat filtry", (d, w) -> {
+                .setNeutralButton("Clear filters", (d, w) -> {
                     langs.clear();
                     formats.clear();
                     article = false;
@@ -808,7 +808,7 @@ public final class MainActivity extends Activity {
                     resultKey = "";
                     search(inSearchResults && !query.trim().isEmpty());
                 })
-                .setNegativeButton("Zrušit", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -835,8 +835,8 @@ public final class MainActivity extends Activity {
 
     private String formatResultCount() {
         if (results.isEmpty()) return "";
-        if (!totalResultsLabel.isEmpty()) return "Nalezeno: " + totalResultsLabel + " (" + results.size() + ")";
-        return "Zobrazeno: " + results.size();
+        if (!totalResultsLabel.isEmpty()) return "Found: " + totalResultsLabel + " (" + results.size() + ")";
+        return "Shown: " + results.size();
     }
 
     void searchByQuery(String q) {
@@ -867,7 +867,7 @@ public final class MainActivity extends Activity {
         searchBox.setMinimumHeight(UiKit.dp(this, 46));
 
         queryField = new EditText(this);
-        queryField.setHint("Hledat název, autora nebo ISBN…");
+        queryField.setHint("Search title, author, or ISBN…");
         queryField.setHintTextColor(UiKit.SECONDARY_TEXT);
         queryField.setTextColor(Color.BLACK);
         queryField.setTextSize(15);
@@ -903,7 +903,7 @@ public final class MainActivity extends Activity {
         filterIconBtn.setImageResource(R.drawable.ic_filter);
         filterIconBtn.setColorFilter(count > 0 ? Color.WHITE : Color.BLACK);
         filterIconBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        filterIconBtn.setContentDescription("Filtry vyhledávání");
+        filterIconBtn.setContentDescription("Search filters");
         filterIconBtn.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6));
         UiKit.styleInteractive(this, filterIconBtn, true, count > 0, count > 0 ? 1.5f : 1f, 6);
         filterIconBtn.setMinimumHeight(UiKit.dp(this, 34));
@@ -927,7 +927,7 @@ public final class MainActivity extends Activity {
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
 
         Button go = new Button(this);
-        go.setText("HLEDAT");
+        go.setText("SEARCH");
         go.setAllCaps(false);
         go.setTextSize(13);
         go.setTypeface(null, Typeface.BOLD);
@@ -954,7 +954,7 @@ public final class MainActivity extends Activity {
             metaBar.setPadding(0, UiKit.dp(this, 8), 0, UiKit.dp(this, 2));
 
             Button backHomeBtn = new Button(this);
-            backHomeBtn.setText("← Zpět");
+            backHomeBtn.setText("← Back");
             backHomeBtn.setAllCaps(false);
             backHomeBtn.setTextSize(12);
             backHomeBtn.setTypeface(null, Typeface.BOLD);
@@ -974,7 +974,7 @@ public final class MainActivity extends Activity {
 
             LinearLayout badgeRow = UiKit.row(this);
             badgeRow.setGravity(Gravity.CENTER_VERTICAL);
-            if (article) addMetaBadge(badgeRow, "Články");
+            if (article) addMetaBadge(badgeRow, "Articles");
             if (!order.isEmpty()) addMetaBadge(badgeRow, orderTitle(order));
             for (String fmt : formats) addMetaBadge(badgeRow, fmt);
             for (String lang : langs) addMetaBadge(badgeRow, lang);
@@ -998,10 +998,10 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(-1, -2);
             tabLp.topMargin = UiKit.dp(this, 10);
             tabLp.bottomMargin = UiKit.dp(this, 6);
-            UiKit.segmentButton(this, tabRow, "Doporučené", homeTab == 0, true, () -> {
+            UiKit.segmentButton(this, tabRow, "Recommended", homeTab == 0, true, () -> {
                 if (homeTab != 0) { homeTab = 0; homeScrollY = 0; search(false); }
             });
-            UiKit.segmentButton(this, tabRow, "Populární", homeTab == 1, false, () -> {
+            UiKit.segmentButton(this, tabRow, "Popular", homeTab == 1, false, () -> {
                 if (homeTab != 1) { homeTab = 1; homeScrollY = 0; search(false); }
             });
             body.addView(tabRow, tabLp);
@@ -1021,7 +1021,7 @@ public final class MainActivity extends Activity {
             hideKeyboard();
             updateHistoryDropdown("", false);
             String q = queryField.getText().toString().trim();
-            if (q.isEmpty()) { info.setText("Zadej název, autora nebo ISBN."); return; }
+            if (q.isEmpty()) { info.setText("Enter a title, author, or ISBN."); return; }
             query = q;
             searchScrollY = 0;
             if (!inSearchResults) {
@@ -1075,7 +1075,7 @@ public final class MainActivity extends Activity {
         boolean isAppend = requested > 1 && k.equals(resultKey);
         if (isAppend) {
             loadingMore = true;
-            if (loadMoreFooter != null) loadMoreFooter.setText("Načítám další výsledky…");
+            if (loadMoreFooter != null) loadMoreFooter.setText("Loading more results…");
         }
 
         run(isAppend ? null : go, isAppend ? loadMoreFooter : info, () -> {
@@ -1110,7 +1110,7 @@ public final class MainActivity extends Activity {
             resultCountLabel.setText(formatResultCount());
         }
         if (results.isEmpty()) {
-            list.addView(UiKit.secondaryText(this, "Žádné výsledky.", 15));
+            list.addView(UiKit.secondaryText(this, "No results found.", 15));
             loadMoreTrigger = null;
             if (loadMoreFooter != null) loadMoreFooter.setText("");
             return;
@@ -1177,7 +1177,7 @@ public final class MainActivity extends Activity {
             if (loadMoreFooter != null) loadMoreFooter.setText("");
         } else {
             loadMoreTrigger = null;
-            if (loadMoreFooter != null) loadMoreFooter.setText(home ? "" : "Konec výsledků");
+            if (loadMoreFooter != null) loadMoreFooter.setText(home ? "" : "End of results");
         }
     }
 
@@ -1239,13 +1239,13 @@ public final class MainActivity extends Activity {
 
     private void detail(JSONObject b) {
         currentDetailBook = b;
-        frame("detail", "Detail knihy");
+        frame("detail", "Book details");
         final String ck = Api.val(b, "id") + ":" + Api.val(b, "hash");
         detailBookKey = ck;
 
         LinearLayout actions = UiKit.row(this);
         Button backBtn = new Button(this);
-        backBtn.setText("← Zpět");
+        backBtn.setText("← Back");
         backBtn.setAllCaps(false);
         backBtn.setTextSize(15);
         backBtn.setTypeface(null, Typeface.BOLD);
@@ -1268,17 +1268,17 @@ public final class MainActivity extends Activity {
 
         DownloadedBook existing = downloadedBooks.get(ck);
         if (existing != null) {
-            dlBtn.setText("Číst knihu");
+            dlBtn.setText("Read book");
             dlBtn.setOnClickListener(v -> openDownloadedBook(existing));
         } else {
-            dlBtn.setText(ext.isEmpty() ? "Stáhnout" : "Stáhnout (" + ext + ")");
+            dlBtn.setText(ext.isEmpty() ? "Download" : "Download (" + ext + ")");
             dlBtn.setOnClickListener(v -> chooseDownloadDestination(selected[0], ck));
         }
         actions.addView(dlBtn, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(actions);
 
-        Button onlineBtn = UiKit.button(this, body, "Číst online", false, () -> {});
-        detailDownloadInfo = UiKit.text(this, downloading ? "Stahuji soubor…" : downloadStatusText, 14);
+        Button onlineBtn = UiKit.button(this, body, "Read online", false, () -> {});
+        detailDownloadInfo = UiKit.text(this, downloading ? "Downloading file…" : downloadStatusText, 14);
         detailDownloadInfo.setTypeface(null, Typeface.BOLD);
         body.addView(detailDownloadInfo);
 
@@ -1312,7 +1312,7 @@ public final class MainActivity extends Activity {
                 currentDetailBook = d;
                 if (!downloadedBooks.containsKey(ck)) {
                     String dExt = BookRenderer.cleanMeta(Api.val(d, "extension")).toUpperCase(Locale.ROOT);
-                    if (!dExt.isEmpty()) dlBtn.setText("Stáhnout (" + dExt + ")");
+                    if (!dExt.isEmpty()) dlBtn.setText("Download (" + dExt + ")");
                 }
             } catch (JSONException ignored) { selected[0] = b; }
             BookRenderer.fillDetail(this, fields, selected[0], showCovers, this::loadCover, metaClick);
@@ -1326,7 +1326,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(view);
         } catch (ActivityNotFoundException e) {
-            message("V zařízení není aplikace pro otevření tohoto formátu.");
+            message("No app is installed to open this format.");
         }
     }
 
@@ -1350,7 +1350,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openOnlineReader(JSONObject book, Button trigger, TextView feedback) {
-        if (session == null || host.isEmpty()) { message("Nejprve se přihlas."); return; }
+        if (session == null || host.isEmpty()) { message("Please sign in first."); return; }
         String direct = extractReaderUrl(book);
         if (!direct.isEmpty()) {
             openEmbeddedReader(direct);
@@ -1358,7 +1358,7 @@ public final class MainActivity extends Activity {
         }
         String id = Api.val(book, "id"), hash = Api.val(book, "hash");
         if (!id.matches("[0-9]+") || !hash.matches("[A-Za-z0-9_-]+")) {
-            message("Kniha nemá platné ID nebo hash pro online čtení.");
+            message("Book is missing a valid ID or hash for online reading.");
             return;
         }
         final String target = host;
@@ -1374,7 +1374,7 @@ public final class MainActivity extends Activity {
             if (!u.isEmpty()) return u;
             String href = BookRenderer.cleanMeta(Api.val(d, "href"));
             if (!href.isEmpty()) return Api.origin(target) + (href.startsWith("/") ? href : "/" + href);
-            throw new Api.Failure(0, "Online čtečka není pro tuto knihu na tomto zrcadle dostupná.");
+            throw new Api.Failure(0, "Online reader is not available for this book on this mirror.");
         }, this::openEmbeddedReader);
     }
 
@@ -1429,7 +1429,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(intent);
         } catch (ActivityNotFoundException e) {
-            message("V zařízení není prohlížeč pro otevření online čtečky.");
+            message("No browser is installed to open the online reader.");
         }
     }
 
@@ -1451,24 +1451,24 @@ public final class MainActivity extends Activity {
             String docId = DocumentsContract.getTreeDocumentId(treeUri);
             int colon = docId.indexOf(':');
             String path = colon >= 0 ? docId.substring(colon + 1) : docId;
-            return path.isEmpty() ? "Kořenová složka" : path;
+            return path.isEmpty() ? "Root folder" : path;
         } catch (Exception e) {
-            return "Vybraná složka";
+            return "Selected folder";
         }
     }
 
     private void chooseDownloadDestination(JSONObject book, String bookKey) {
         if (pendingDownload != null || downloading) {
-            if (detailDownloadInfo != null) detailDownloadInfo.setText("Jedno stahování už probíhá.");
-            else message("Jedno stahování už probíhá.");
+            if (detailDownloadInfo != null) detailDownloadInfo.setText("A download is already in progress.");
+            else message("A download is already in progress.");
             return;
         }
-        if (session == null) { message("Nejprve se přihlas."); return; }
+        if (session == null) { message("Please sign in first."); return; }
         if (!Api.val(book, "id").matches("[0-9]+") || !Api.val(book, "hash").matches("[A-Za-z0-9_-]+")) {
-            message("Kniha nemá platné ID nebo hash."); return;
+            message("Book is missing a valid ID or hash."); return;
         }
         String ext = Api.val(book, "extension").trim().toLowerCase(Locale.ROOT);
-        if (!ext.matches("[a-z0-9]{1,10}")) { message("U knihy chybí platný formát souboru."); return; }
+        if (!ext.matches("[a-z0-9]{1,10}")) { message("Book is missing a valid file format."); return; }
         String name = FileNames.format(nameFormat, new FileNames.Parsed(Api.val(book, "title"), Api.val(book, "author"), "", ext));
         String mime = "epub".equals(ext) ? "application/epub+zip" : "pdf".equals(ext) ? "application/pdf" : "application/octet-stream";
 
@@ -1485,7 +1485,7 @@ public final class MainActivity extends Activity {
         try { startActivityForResult(picker, SAVE_BOOK); }
         catch (ActivityNotFoundException e) {
             pendingDownload = null;
-            message("Systémový dialog pro uložení není dostupný.");
+            message("System save dialog is not available.");
         }
     }
 
@@ -1502,7 +1502,7 @@ public final class MainActivity extends Activity {
                 prefs.edit().putString("download_tree_uri", downloadTreeUri).apply();
                 if ("settings".equals(screen)) settings();
             } catch (Exception e) {
-                message("Nepodařilo se získat trvalé oprávnění ke složce.");
+                message("Could not obtain persistent folder permission.");
             }
             return;
         }
@@ -1512,13 +1512,13 @@ public final class MainActivity extends Activity {
         pendingDownload = null;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (!"content".equals(uri.getScheme())) { message("Neplatný cíl uložení."); return; }
+        if (!"content".equals(uri.getScheme())) { message("Invalid save destination."); return; }
         executeDownload(job, uri, null);
     }
 
     private void executeDownload(PendingDownload job, Uri pickerUri, Uri treeUri) {
         downloading = true;
-        downloadStatusText = "Stahuji soubor…";
+        downloadStatusText = "Downloading file…";
         if (detailDownloadInfo != null) detailDownloadInfo.setText(downloadStatusText);
 
         downloads.execute(() -> {
@@ -1528,15 +1528,15 @@ public final class MainActivity extends Activity {
             boolean success = false;
             String result;
             try {
-                if (job == null) throw new Api.Failure(0, "Požadavek vypršel. Otevři detail knihy a zkus to znovu.");
+                if (job == null) throw new Api.Failure(0, "Request expired. Reopen book details and try again.");
                 staged = File.createTempFile("book-", ".part", getCacheDir());
                 if (treeUri != null) {
                     targetUri = createTargetFileInTree(getContentResolver(), treeUri, job);
                     createdInTree = true;
                 }
-                if (targetUri == null) throw new Api.Failure(0, "Cílový soubor nebyl vytvořen.");
+                if (targetUri == null) throw new Api.Failure(0, "Target file was not created.");
                 try (OutputStream out = getContentResolver().openOutputStream(targetUri, "w")) {
-                    if (out == null) throw new IOException("Nelze otevřít výstupní proud souboru.");
+                    if (out == null) throw new IOException("Could not open output file stream.");
                     Api.downloadBook(job.host, job.session, job.book, job.extension, staged);
                     try (FileInputStream in = new FileInputStream(staged)) {
                         byte[] buf = new byte[65536];
@@ -1546,15 +1546,15 @@ public final class MainActivity extends Activity {
                 }
                 success = true;
                 result = createdInTree
-                        ? "Uloženo: " + job.fileName + (authorFolders ? " (složka autora)" : "")
-                        : "Soubor byl úspěšně uložen.";
+                        ? "Saved: " + job.fileName + (authorFolders ? " (author folder)" : "")
+                        : "File saved successfully.";
             } catch (Exception e) {
                 boolean removed = false;
                 if (targetUri != null) {
                     try { removed = DocumentsContract.deleteDocument(getContentResolver(), targetUri); } catch (Exception ignored) { }
                 }
-                result = (e instanceof Api.Failure ? e.getMessage() : "Soubor se nepodařilo stáhnout nebo uložit.") +
-                        (targetUri != null && !removed ? " V cíli mohl zůstat prázdný nebo neúplný soubor." : "");
+                result = (e instanceof Api.Failure ? e.getMessage() : "Could not download or save file.") +
+                        (targetUri != null && !removed ? " An empty or partial file may remain at the destination." : "");
             } finally {
                 if (staged != null) staged.delete();
             }
@@ -1570,7 +1570,7 @@ public final class MainActivity extends Activity {
                     DownloadedBook db = new DownloadedBook(savedUri, job.mime);
                     downloadedBooks.put(job.bookKey, db);
                     if ("detail".equals(screen) && job.bookKey.equals(detailBookKey) && detailDownloadBtn != null) {
-                        detailDownloadBtn.setText("Číst knihu");
+                        detailDownloadBtn.setText("Read book");
                         detailDownloadBtn.setOnClickListener(v -> openDownloadedBook(db));
                     }
                 }
@@ -1595,7 +1595,7 @@ public final class MainActivity extends Activity {
                 try {
                     childDir = DocumentsContract.createDocument(cr, parentUri, DocumentsContract.Document.MIME_TYPE_DIR, dirName);
                 } catch (Exception e) {
-                    throw new IOException("Nelze vytvořit složku autora: " + dirName, e);
+                    throw new IOException("Could not create author folder: " + dirName, e);
                 }
             }
             if (childDir != null) parentUri = childDir;
@@ -1603,10 +1603,10 @@ public final class MainActivity extends Activity {
 
         try {
             Uri created = DocumentsContract.createDocument(cr, parentUri, job.mime, job.fileName);
-            if (created == null) throw new IOException("Nelze vytvořit cílový soubor.");
+            if (created == null) throw new IOException("Could not create target file.");
             return created;
         } catch (Exception e) {
-            throw new IOException("Nelze vytvořit cílový soubor ve zvolené složce.", e);
+            throw new IOException("Could not create target file in the selected folder.", e);
         }
     }
 
@@ -1639,29 +1639,29 @@ public final class MainActivity extends Activity {
     private static String sanitizeFolderName(String name) {
         String s = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
         s = s.replaceAll("^[.\\s]+|[.\\s]+$", "");
-        if (s.isEmpty()) return "Neznámý autor";
+        if (s.isEmpty()) return "Unknown author";
         return s.length() > 80 ? s.substring(0, 80).trim() : s;
     }
 
     void settings() {
-        frame("settings", "Nastavení");
+        frame("settings", "Settings");
         SettingsView.renderSettings(this, body);
     }
 
     void about() {
-        frame("about", "O aplikaci");
+        frame("about", "About");
         SettingsView.renderAbout(this, body);
     }
 
     void confirmServer(String candidate, TextView serverInfo) {
-        new AlertDialog.Builder(this).setTitle("Použít tento server?")
-                .setMessage(candidate + "\n\nPokračuj jen tehdy, pokud doméně důvěřuješ.")
-                .setNegativeButton("Zrušit", null)
-                .setPositiveButton("Ověřit a použít", (d, w) -> run(null, serverInfo, () -> Api.healthy(candidate), ok -> {
-                    if (!ok) { serverInfo.setText("Adresa neodpověděla očekávaným stavem API."); return; }
+        new AlertDialog.Builder(this).setTitle("Use this server?")
+                .setMessage(candidate + "\n\nContinue only if you trust this domain.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Verify & use", (d, w) -> run(null, serverInfo, () -> Api.healthy(candidate), ok -> {
+                    if (!ok) { serverInfo.setText("Address did not return expected API status."); return; }
                     if (!candidate.equals(host)) {
                         try { vault.clear(); }
-                        catch (Exception e) { serverInfo.setText("Starou relaci se nepodařilo odstranit. Server nebyl změněn."); return; }
+                        catch (Exception e) { serverInfo.setText("Could not clear old session. Server was not changed."); return; }
                         if (healthJob != null) healthJob.cancel(true);
                         if (readerView != null) { readerView.destroy(); readerView = null; activeReaderUrl = ""; }
                         healthGeneration++;
@@ -1677,7 +1677,7 @@ public final class MainActivity extends Activity {
                         homeScrollY = 0;
                         prefs.edit().putString("host", host).apply();
                     }
-                    health = "API odpovídá";
+                    health = "API online";
                     if (session == null) login(); else settings();
                 })).show();
     }
@@ -1687,7 +1687,7 @@ public final class MainActivity extends Activity {
         final String target = host;
         final int gen = ++healthGeneration;
         if (trigger != null) trigger.setEnabled(false);
-        health = "Ověřuji…";
+        health = "Checking…";
         setHealthLabel();
 
         healthJob = probes.submit(() -> {
@@ -1697,7 +1697,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (gen != healthGeneration || isFinishing()) return;
                     if (trigger != null) trigger.setEnabled(true);
-                    health = ok ? "API odpovídá" : "Server neodpovídá";
+                    health = ok ? "API online" : "Server unreachable";
                     setHealthLabel();
                 });
             } catch (Exception e) {
@@ -1707,7 +1707,7 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (gen != healthGeneration || isFinishing()) return;
                         if (trigger != null) trigger.setEnabled(true);
-                        health = "Spojení selhalo";
+                        health = "Connection failed";
                         setHealthLabel();
                     });
                 }
@@ -1716,7 +1716,7 @@ public final class MainActivity extends Activity {
     }
 
     private void findAlternatives(int gen, Button trigger) {
-        health = "Hledám alternativy…";
+        health = "Finding mirrors…";
         setHealthLabel();
         probes.submit(() -> {
             Set<String> candidates = new LinkedHashSet<>();
@@ -1750,14 +1750,14 @@ public final class MainActivity extends Activity {
                     host = found;
                     prefs.edit().putString("host", host).apply();
                     Api.saveCachedDomains(MainActivity.this, candidates);
-                    health = "API odpovídá (nalezeno zrcadlo)";
+                    health = "API online (mirror found)";
                     setHealthLabel();
-                    message("Nalezeno funkční zrcadlo: " + host);
+                    message("Working mirror found: " + host);
                     if (session == null) login(); else search();
                 } else {
-                    health = "Žádné zrcadlo neodpovídá";
+                    health = "No mirror reachable";
                     setHealthLabel();
-                    message("Nepodařilo se najít žádné funkční zrcadlo.");
+                    message("Could not find any working mirror.");
                 }
             });
         });

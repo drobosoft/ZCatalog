@@ -62,14 +62,14 @@ final class OnlineReaderView {
         backBtn.setMinWidth(0);
         backBtn.setMinimumWidth(UiKit.dp(activity, 36));
         backBtn.setPadding(UiKit.dp(activity, 8), 0, UiKit.dp(activity, 8), 0);
-        backBtn.setContentDescription("Zpět");
+        backBtn.setContentDescription("Back");
         UiKit.styleInteractive(activity, backBtn, true, false, 1.5f, 6);
         backBtn.setMinimumHeight(UiKit.dp(activity, 32));
         backBtn.setOnClickListener(v -> onBack.run());
         topBar.addView(backBtn, new LinearLayout.LayoutParams(UiKit.dp(activity, 38), UiKit.dp(activity, 32)));
 
         TextView progressLabel = new TextView(activity);
-        progressLabel.setText("Načítám…");
+        progressLabel.setText("Loading…");
         progressLabel.setTextSize(11);
         progressLabel.setTextColor(UiKit.SECONDARY_TEXT);
         progressLabel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -115,7 +115,7 @@ final class OnlineReaderView {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int newProgress) {
-                progressLabel.setText(newProgress < 100 ? "Načítám " + newProgress + " %" : "");
+                progressLabel.setText(newProgress < 100 ? "Loading " + newProgress + "%" : "");
             }
         });
 

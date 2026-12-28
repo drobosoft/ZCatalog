@@ -61,7 +61,7 @@ final class BookRenderer {
             ph.setPadding(UiKit.dp(c, 6), UiKit.dp(c, 6), UiKit.dp(c, 6), UiKit.dp(c, 6));
             String titleText = cleanMeta(Api.val(b, "title"));
             TextView t = new TextView(c);
-            t.setText(titleText.isEmpty() ? "Bez názvu" : titleText);
+            t.setText(titleText.isEmpty() ? "Untitled" : titleText);
             t.setTextSize(12);
             t.setTypeface(null, Typeface.BOLD);
             t.setTextColor(Color.BLACK);
@@ -109,7 +109,7 @@ final class BookRenderer {
                 loader.load(iv, coverUrl, UiKit.dp(c, 54));
             } else {
                 TextView ph = new TextView(c);
-                ph.setText(extText.isEmpty() ? "KNIHA" : extText);
+                ph.setText(extText.isEmpty() ? "BOOK" : extText);
                 ph.setTextSize(11);
                 ph.setTypeface(null, Typeface.BOLD);
                 ph.setTextColor(Color.BLACK);
@@ -142,7 +142,7 @@ final class BookRenderer {
         col.removeAllViews();
         String titleText = cleanMeta(Api.val(b, "title"));
         TextView title = new TextView(c);
-        title.setText(titleText.isEmpty() ? "Bez názvu" : titleText);
+        title.setText(titleText.isEmpty() ? "Untitled" : titleText);
         title.setTextSize(15);
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(Color.BLACK);
@@ -207,9 +207,9 @@ final class BookRenderer {
 
         LinearLayout metaCard = UiKit.cardGroup(c);
         String[][] keys = {
-                {"author", "Autor"}, {"year", "Rok"}, {"publisher", "Nakladatel"},
-                {"language", "Jazyk"}, {"extension", "Formát"}, {"filesizeString", "Velikost"},
-                {"pages", "Stran"}, {"isbn", "ISBN"}
+                {"author", "Author"}, {"year", "Year"}, {"publisher", "Publisher"},
+                {"language", "Language"}, {"extension", "Format"}, {"filesizeString", "Size"},
+                {"pages", "Pages"}, {"isbn", "ISBN"}
         };
         boolean hasMeta = false;
         for (String[] pair : keys) {
@@ -247,7 +247,7 @@ final class BookRenderer {
 
         String desc = Api.val(b, "description");
         if (!desc.isEmpty()) {
-            fields.addView(UiKit.sectionTitle(c, "Popis"));
+            fields.addView(UiKit.sectionTitle(c, "Description"));
             LinearLayout descCard = UiKit.cardGroup(c);
             TextView descTv = UiKit.text(c, Html.fromHtml(desc, Html.FROM_HTML_MODE_COMPACT).toString().trim(), 15);
             descTv.setLineSpacing(UiKit.dp(c, 2), 1.18f);

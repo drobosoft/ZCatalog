@@ -16,10 +16,10 @@ final class FileNames {
     static final String DEFAULT = "{title} ({author})";
     static final String SAMPLE = "Pride  Prejudice (Jane Austen) (z-library.sk, 1lib.sk, z-lib.sk).epub";
     static final String[][] PRESETS = {
-            {"Název (Autor)", "{title} ({author})"},
-            {"Příjmení, Jméno - Název", "{author_last}, {author_first} - {title}"},
-            {"Jméno Příjmení - Název", "{author} - {title}"},
-            {"Autor - Název", "{authors} - {title}"},
+            {"Title (Author)", "{title} ({author})"},
+            {"Last, First - Title", "{author_last}, {author_first} - {title}"},
+            {"First Last - Title", "{author} - {title}"},
+            {"Authors - Title", "{authors} - {title}"},
     };
 
     static final class Parsed {
@@ -114,7 +114,7 @@ final class FileNames {
         }
         m.appendTail(sb);
         String base = clean(sb.toString());
-        if (base.isEmpty()) base = "kniha";
+        if (base.isEmpty()) base = "book";
         if (base.length() > 180) base = base.substring(0, 180).trim();
         return p.ext.isEmpty() ? base : base + "." + p.ext;
     }

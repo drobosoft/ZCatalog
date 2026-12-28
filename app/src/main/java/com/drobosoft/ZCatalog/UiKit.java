@@ -209,7 +209,7 @@ final class UiKit {
         row.addView(pill, pillLp);
 
         Runnable paint = () -> {
-            pill.setText(state[0] ? "ZAP" : "VYP");
+            pill.setText(state[0] ? "ON" : "OFF");
             pill.setTextColor(state[0] ? Color.WHITE : Color.BLACK);
             pill.setBackground(shape(c, state[0] ? Color.BLACK : Color.WHITE, 1.5f, 13));
         };
@@ -241,9 +241,9 @@ final class UiKit {
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
 
-        addNavIcon(c, bar, R.drawable.ic_nav_search, "Knihovna", "search".equals(activeId), true, onLibrary);
+        addNavIcon(c, bar, R.drawable.ic_nav_search, "Library", "search".equals(activeId), true, onLibrary);
         addNavIcon(c, bar, R.drawable.ic_nav_reader, "Reader", "reader".equals(activeId), true, onReader);
-        addNavIcon(c, bar, R.drawable.ic_nav_settings, "Nastavení",
+        addNavIcon(c, bar, R.drawable.ic_nav_settings, "Settings",
                 "settings".equals(activeId) || "about".equals(activeId) || "login".equals(activeId) || "import".equals(activeId),
                 false, onSettings);
         return bar;
