@@ -113,8 +113,9 @@ public final class MainActivity extends Activity {
     private Runnable loadMoreTrigger;
     private View lastErrorAction;
     private OnlineReaderView readerView;
+    private String activeReaderUrl = "";
     private JSONObject currentDetailBook;
-    private long totalResults = -1;
+    private String totalResultsLabel = "";
 
     private static final class PendingDownload {
         final String host, extension, fileName, mime, bookKey;
@@ -129,7 +130,7 @@ public final class MainActivity extends Activity {
     SharedPreferences prefs;
     private Vault vault;
     Api.Session session;
-    private LinearLayout root, body;
+    private LinearLayout root, body, historyDropdown;
     private ScrollView scroll;
     private TextView status;
     private EditText queryField;
@@ -180,7 +181,7 @@ public final class MainActivity extends Activity {
         if (active != null) active.cancel(true);
         if (healthJob != null) healthJob.cancel(true);
         if (enrichJob != null) enrichJob.cancel(true);
-        if (readerView != null) { readerView.destroy(); readerView = null; }
+        if (readerView != null) { readerView.destroy(); readerView = null; activeReaderUrl = ""; }
         worker.shutdownNow(); probes.shutdownNow(); images.shutdownNow(); downloads.shutdownNow(); enricher.shutdownNow();
         super.onDestroy();
     }
@@ -244,6 +245,10 @@ public final class MainActivity extends Activity {
             login();
             return;
         }
+        if (readerView != null) {
+            showExistingReader();
+            return;
+        }
         String lastUrl = prefs.getString("last_reader_url", "").trim();
         if (lastUrl.isEmpty()) {
             message("Zatím nebyla otevřena žádná kniha ve čtečce.");
@@ -256,15 +261,11 @@ public final class MainActivity extends Activity {
         inSearchResults = false;
         query = "";
         searchScrollY = 0;
-        totalResults = -1;
+        totalResultsLabel = "";
         search(false);
     }
 
     private void frame(String id, String headingText) {
-        if (readerView != null) {
-            readerView.destroy();
-            readerView = null;
-        }
         if (scroll != null && "search".equals(screen)) {
             if (inSearchResults) searchScrollY = scroll.getScrollY();
             else homeScrollY = scroll.getScrollY();
@@ -275,6 +276,7 @@ public final class MainActivity extends Activity {
         if (enrichJob != null) enrichJob.cancel(true);
         screen = id;
         queryField = null;
+        historyDropdown = null;
         detailDownloadInfo = null;
         detailDownloadBtn = null;
         detailBookKey = "";
@@ -591,7 +593,8 @@ public final class MainActivity extends Activity {
     void logout() {
         try { vault.clear(); }
         catch (Exception e) { message("Uloženou relaci se nepodařilo odstranit. Vymaž data aplikace v Androidu."); return; }
-        session = null; quotaText = ""; results.clear(); totalResults = -1; resultKey = ""; query = ""; queryField = null;
+        if (readerView != null) { readerView.destroy(); readerView = null; activeReaderUrl = ""; }
+        session = null; quotaText = ""; results.clear(); totalResultsLabel = ""; resultKey = ""; query = ""; queryField = null;
         inSearchResults = false; searchScrollY = 0; homeScrollY = 0;
         setHealthLabel();
         login();
@@ -612,7 +615,7 @@ public final class MainActivity extends Activity {
 
     private void saveRecentSearches(List<String> items) {
         JSONArray arr = new JSONArray();
-        for (int i = 0; i < Math.min(10, items.size()); i++) arr.put(items.get(i));
+        for (int i = 0; i < Math.min(12, items.size()); i++) arr.put(items.get(i));
         prefs.edit().putString("recent_searches", arr.toString()).apply();
     }
 
@@ -625,18 +628,67 @@ public final class MainActivity extends Activity {
         saveRecentSearches(list);
     }
 
-    private void showRecentSearchesDialog() {
-        List<String> list = loadRecentSearches();
-        if (list.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Poslední hledání")
-                    .setMessage("Historie hledání je zatím prázdná.")
-                    .setPositiveButton("OK", null).show();
+    private void updateHistoryDropdown(String filterText, boolean show) {
+        if (historyDropdown == null) return;
+        if (!show) {
+            historyDropdown.setVisibility(View.GONE);
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Poslední hledání")
-                .setItems(list.toArray(new String[0]), (d, i) -> searchByQuery(list.get(i)))
-                .setNeutralButton("Vymazat vše", (d, w) -> saveRecentSearches(Collections.emptyList()))
-                .setNegativeButton("Zavřít", null).show();
+        List<String> all = loadRecentSearches();
+        String needle = filterText == null ? "" : filterText.trim().toLowerCase(Locale.ROOT);
+        List<String> matches = new ArrayList<>();
+        for (String item : all) {
+            if (needle.isEmpty() || item.toLowerCase(Locale.ROOT).contains(needle)) {
+                matches.add(item);
+                if (matches.size() >= 6) break;
+            }
+        }
+        historyDropdown.removeAllViews();
+        if (matches.isEmpty()) {
+            historyDropdown.setVisibility(View.GONE);
+            return;
+        }
+        for (int i = 0; i < matches.size(); i++) {
+            final String item = matches.get(i);
+            TextView row = new TextView(this);
+            row.setText(item);
+            row.setTextSize(14);
+            row.setTextColor(Color.BLACK);
+            row.setSingleLine(true);
+            row.setEllipsize(TextUtils.TruncateAt.END);
+            row.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+            row.setClickable(true);
+            row.setOnClickListener(v -> {
+                historyDropdown.setVisibility(View.GONE);
+                searchByQuery(item);
+            });
+            historyDropdown.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (i + 1 < matches.size()) {
+                View line = new View(this);
+                line.setBackgroundColor(Color.rgb(210, 210, 210));
+                historyDropdown.addView(line, new LinearLayout.LayoutParams(-1, UiKit.dp(this, 1)));
+            }
+        }
+        if (needle.isEmpty()) {
+            View line = new View(this);
+            line.setBackgroundColor(Color.BLACK);
+            historyDropdown.addView(line, new LinearLayout.LayoutParams(-1, UiKit.dp(this, 1)));
+
+            TextView clearAll = new TextView(this);
+            clearAll.setText("Vymazat historii");
+            clearAll.setTextSize(12);
+            clearAll.setTypeface(null, Typeface.BOLD);
+            clearAll.setTextColor(UiKit.SECONDARY_TEXT);
+            clearAll.setGravity(Gravity.END);
+            clearAll.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 12), UiKit.dp(this, 8));
+            clearAll.setClickable(true);
+            clearAll.setOnClickListener(v -> {
+                saveRecentSearches(Collections.emptyList());
+                historyDropdown.setVisibility(View.GONE);
+            });
+            historyDropdown.addView(clearAll, new LinearLayout.LayoutParams(-1, -2));
+        }
+        historyDropdown.setVisibility(View.VISIBLE);
     }
 
     private String orderTitle(String val) {
@@ -693,6 +745,7 @@ public final class MainActivity extends Activity {
 
     private void showFilterDialog() {
         hideKeyboard();
+        updateHistoryDropdown("", false);
         if (queryField != null) query = queryField.getText().toString();
 
         LinkedHashSet<String> draftLangs = new LinkedHashSet<>(langs);
@@ -758,19 +811,30 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-    private static long extractTotalCount(JSONObject data) {
-        if (data == null) return -1;
+    private static String extractTotalLabel(JSONObject data) {
+        if (data == null) return "";
+        for (String key : new String[]{"exactBooksCount", "total", "total_count", "books_count"}) {
+            if (!data.has(key) || data.isNull(key)) continue;
+            String raw = String.valueOf(data.opt(key)).trim();
+            if (!raw.isEmpty() && !"null".equalsIgnoreCase(raw) && !"-1".equals(raw)) {
+                return raw;
+            }
+        }
         JSONObject p = data.optJSONObject("pagination");
         if (p != null) {
             long t = p.optLong("total_items", -1);
-            if (t >= 0) return t;
+            if (t >= 0) {
+                long pages = p.optLong("total_pages", -1);
+                if (t == 500 && pages >= 10) return "500+";
+                return String.valueOf(t);
+            }
         }
-        return data.optLong("exactBooksCount", -1);
+        return "";
     }
 
     private String formatResultCount() {
         if (results.isEmpty()) return "";
-        if (totalResults >= 0) return "Nalezeno: " + totalResults + " (" + results.size() + ")";
+        if (!totalResultsLabel.isEmpty()) return "Nalezeno: " + totalResultsLabel + " (" + results.size() + ")";
         return "Zobrazeno: " + results.size();
     }
 
@@ -779,7 +843,7 @@ public final class MainActivity extends Activity {
         inSearchResults = !query.isEmpty();
         searchScrollY = 0;
         results.clear();
-        totalResults = -1;
+        totalResultsLabel = "";
         resultKey = "";
         search(inSearchResults);
     }
@@ -822,7 +886,12 @@ public final class MainActivity extends Activity {
         UiKit.styleInteractive(this, clearBtn, true, false, 1f, 6);
         clearBtn.setMinimumHeight(UiKit.dp(this, 34));
         clearBtn.setVisibility(queryField.getText().length() > 0 ? View.VISIBLE : View.GONE);
-        clearBtn.setOnClickListener(v -> { queryField.setText(""); query = ""; queryField.requestFocus(); });
+        clearBtn.setOnClickListener(v -> {
+            queryField.setText("");
+            query = "";
+            queryField.requestFocus();
+            updateHistoryDropdown("", true);
+        });
         LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(UiKit.dp(this, 32), UiKit.dp(this, 34));
         clearLp.rightMargin = UiKit.dp(this, 4);
         searchBox.addView(clearBtn, clearLp);
@@ -839,28 +908,21 @@ public final class MainActivity extends Activity {
         filterIconBtn.setOnClickListener(v -> showFilterDialog());
         searchBox.addView(filterIconBtn, new LinearLayout.LayoutParams(UiKit.dp(this, 34), UiKit.dp(this, 34)));
 
+        queryField.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) updateHistoryDropdown(queryField.getText().toString(), true);
+            else updateHistoryDropdown("", false);
+        });
+        queryField.setOnClickListener(v -> updateHistoryDropdown(queryField.getText().toString(), true));
         queryField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence c, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence c, int start, int before, int count) {
                 clearBtn.setVisibility(c.length() > 0 ? View.VISIBLE : View.GONE);
+                if (queryField.hasFocus()) updateHistoryDropdown(c.toString(), true);
             }
             @Override public void afterTextChanged(Editable e) { }
         });
 
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
-
-        ImageView histIconBtn = new ImageView(this);
-        histIconBtn.setImageResource(R.drawable.ic_history);
-        histIconBtn.setColorFilter(Color.BLACK);
-        histIconBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        histIconBtn.setContentDescription("Historie hledání");
-        histIconBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10));
-        UiKit.styleInteractive(this, histIconBtn, false, false, 1.5f, 8);
-        histIconBtn.setMinimumHeight(UiKit.dp(this, 46));
-        histIconBtn.setOnClickListener(v -> showRecentSearchesDialog());
-        LinearLayout.LayoutParams histLp = new LinearLayout.LayoutParams(UiKit.dp(this, 44), UiKit.dp(this, 46));
-        histLp.leftMargin = UiKit.dp(this, 6);
-        searchRow.addView(histIconBtn, histLp);
 
         Button go = new Button(this);
         go.setText("HLEDAT");
@@ -876,6 +938,13 @@ public final class MainActivity extends Activity {
         searchRow.addView(go);
 
         body.addView(searchRow);
+
+        historyDropdown = UiKit.column(this);
+        historyDropdown.setBackground(UiKit.shape(this, Color.WHITE, 1.5f, 8));
+        historyDropdown.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dropLp = new LinearLayout.LayoutParams(-1, -2);
+        dropLp.topMargin = UiKit.dp(this, 4);
+        body.addView(historyDropdown, dropLp);
 
         if (inSearchResults) {
             LinearLayout metaBar = UiKit.row(this);
@@ -948,6 +1017,7 @@ public final class MainActivity extends Activity {
 
         Runnable start = () -> {
             hideKeyboard();
+            updateHistoryDropdown("", false);
             String q = queryField.getText().toString().trim();
             if (q.isEmpty()) { info.setText("Zadej název, autora nebo ISBN."); return; }
             query = q;
@@ -955,7 +1025,7 @@ public final class MainActivity extends Activity {
             if (!inSearchResults) {
                 inSearchResults = true;
                 results.clear();
-                totalResults = -1;
+                totalResultsLabel = "";
                 resultKey = "";
                 search(true);
             } else {
@@ -1015,9 +1085,9 @@ public final class MainActivity extends Activity {
             if (!home && requested == 1 && !items.isEmpty()) addRecentSearch(q);
             if (!isAppend) {
                 results.clear();
-                totalResults = home ? -1 : extractTotalCount(data);
-            } else if (!home && totalResults < 0) {
-                totalResults = extractTotalCount(data);
+                totalResultsLabel = home ? "" : extractTotalLabel(data);
+            } else if (!home && totalResultsLabel.isEmpty()) {
+                totalResultsLabel = extractTotalLabel(data);
             }
             results.addAll(items);
             resultKey = k;
@@ -1306,12 +1376,28 @@ public final class MainActivity extends Activity {
         }, this::openEmbeddedReader);
     }
 
+    private void showExistingReader() {
+        if (readerView == null) return;
+        View rv = readerView.getView();
+        if (rv.getParent() instanceof ViewGroup) {
+            ((ViewGroup) rv.getParent()).removeView(rv);
+        }
+        scroll = null;
+        screen = "reader";
+        setContentView(rv);
+    }
+
     private void openEmbeddedReader(String url) {
         String resolved = url.startsWith("/") ? Api.origin(host) + url : url;
+        if (readerView != null && resolved.equals(activeReaderUrl)) {
+            showExistingReader();
+            return;
+        }
         if (readerView != null) {
             readerView.destroy();
             readerView = null;
         }
+        activeReaderUrl = resolved;
         scroll = null;
         screen = "reader";
         readerView = new OnlineReaderView(
@@ -1326,10 +1412,6 @@ public final class MainActivity extends Activity {
     }
 
     private void closeEmbeddedReader() {
-        if (readerView != null) {
-            readerView.destroy();
-            readerView = null;
-        }
         if (currentDetailBook != null && session != null) {
             detail(currentDetailBook);
         } else if (session != null) {
@@ -1579,12 +1661,13 @@ public final class MainActivity extends Activity {
                         try { vault.clear(); }
                         catch (Exception e) { serverInfo.setText("Starou relaci se nepodařilo odstranit. Server nebyl změněn."); return; }
                         if (healthJob != null) healthJob.cancel(true);
+                        if (readerView != null) { readerView.destroy(); readerView = null; activeReaderUrl = ""; }
                         healthGeneration++;
                         host = candidate;
                         session = null;
                         quotaText = "";
                         results.clear();
-                        totalResults = -1;
+                        totalResultsLabel = "";
                         detailCache.evictAll();
                         resultKey = "";
                         inSearchResults = false;
