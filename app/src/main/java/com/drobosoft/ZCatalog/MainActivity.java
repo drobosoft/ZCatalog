@@ -260,6 +260,7 @@ public final class MainActivity extends Activity {
     private void returnToHome() {
         inSearchResults = false;
         query = "";
+        if (queryField != null) queryField.setText("");
         searchScrollY = 0;
         totalResultsLabel = "";
         search(false);
@@ -840,6 +841,7 @@ public final class MainActivity extends Activity {
 
     void searchByQuery(String q) {
         query = q == null ? "" : q.trim();
+        if (queryField != null) queryField.setText(query);
         inSearchResults = !query.isEmpty();
         searchScrollY = 0;
         results.clear();
