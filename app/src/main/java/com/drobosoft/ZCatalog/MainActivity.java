@@ -76,27 +76,11 @@ public final class MainActivity extends Activity {
     private static final String[] FORMATS = {"EPUB", "PDF", "MOBI", "AZW", "AZW3", "FB2", "DJV", "DJVU", "TXT", "RTF", "CBZ", "LIT"};
     private static final String[] ORDER_LABELS = {"Nejlepší shoda", "Popularita", "Nejnověji přidané", "Název (A–Z)", "Název (Z–A)", "Rok (od nejnovějšího)", "Rok (od nejstaršího)"};
     private static final String[] ORDER_VALUES = {"", "popular", "date", "title", "title_desc", "year_desc", "year_asc"};
-    private static final String[][] CATEGORIES = {
-            {"Beletrie / Fiction", "fiction"},
-            {"Sci-Fi & Fantasy", "science fiction fantasy"},
-            {"Historie", "history"},
-            {"Počítače a IT", "programming computer science"},
-            {"Věda a matematika", "science mathematics physics"},
-            {"Byznys a ekonomie", "economics business"},
-            {"Filozofie", "philosophy"},
-            {"Psychologie", "psychology"},
-            {"Medicína a zdraví", "medicine health"},
-            {"Právo a politika", "law politics"},
-            {"Umění a literatura", "art literature"},
-            {"Biografie", "biography"},
-            {"Jazyky a slovníky", "language dictionary"},
-            {"Dětská literatura", "children"}
-    };
 
     private final ExecutorService downloads = Executors.newSingleThreadExecutor();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService probes = Executors.newFixedThreadPool(5);
-    private final ExecutorService images = Executors.newFixedThreadPool(2);
+    private final ExecutorService images = Executors.newFixedThreadPool(3);
     private final ExecutorService enricher = Executors.newSingleThreadExecutor();
 
     final LruCache<String, Bitmap> covers = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -150,11 +134,11 @@ public final class MainActivity extends Activity {
     private TextView status;
     private EditText queryField;
     private Future<?> active, healthJob, enrichJob;
-    private int generation, healthGeneration, page, discoverTab, categoryIndex;
-    private int searchScrollY, discoverScrollY;
+    private int generation, healthGeneration, page, homeTab;
+    private int searchScrollY, homeScrollY;
     String host = "", screen = "", query = "", health = "Neověřeno", quotaText = "", resultKey = "", order = "";
     String downloadTreeUri = "";
-    boolean autoCheck, remember, article, more, showCovers, authorFolders, detailFromDiscover;
+    boolean autoCheck, remember, article, more, showCovers, authorFolders, inSearchResults;
     String nameFormat = FileNames.DEFAULT;
 
     @Override public void onCreate(Bundle state) {
@@ -207,7 +191,9 @@ public final class MainActivity extends Activity {
         } else if (screen.equals("about")) {
             settings();
         } else if (screen.equals("detail") && session != null) {
-            if (detailFromDiscover) discover(); else search();
+            search();
+        } else if (screen.equals("search") && inSearchResults) {
+            returnToHome();
         } else if (screen.equals("import") && session == null) {
             login();
         } else if (!screen.equals("search") && session != null) {
@@ -266,14 +252,22 @@ public final class MainActivity extends Activity {
         openEmbeddedReader(lastUrl);
     }
 
+    private void returnToHome() {
+        inSearchResults = false;
+        query = "";
+        searchScrollY = 0;
+        totalResults = -1;
+        search(false);
+    }
+
     private void frame(String id, String headingText) {
         if (readerView != null) {
             readerView.destroy();
             readerView = null;
         }
-        if (scroll != null) {
-            if ("search".equals(screen)) searchScrollY = scroll.getScrollY();
-            else if ("discover".equals(screen)) discoverScrollY = scroll.getScrollY();
+        if (scroll != null && "search".equals(screen)) {
+            if (inSearchResults) searchScrollY = scroll.getScrollY();
+            else homeScrollY = scroll.getScrollY();
         }
         if (screen.equals("search") && queryField != null) query = queryField.getText().toString();
         generation++;
@@ -350,7 +344,7 @@ public final class MainActivity extends Activity {
         body.setBackgroundColor(Color.WHITE);
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
 
-        if ("search".equals(id) || "discover".equals(id)) {
+        if ("search".equals(id)) {
             ImageView topBtn = new ImageView(this);
             topBtn.setImageResource(R.drawable.ic_arrow_up);
             topBtn.setColorFilter(Color.BLACK);
@@ -375,7 +369,6 @@ public final class MainActivity extends Activity {
                 this,
                 id,
                 () -> { if (session == null) login(); else search(); },
-                () -> { if (session == null) login(); else discover(); },
                 this::openLastReader,
                 this::settings
         ));
@@ -513,7 +506,7 @@ public final class MainActivity extends Activity {
         }
         if (session != null) {
             card.addView(UiKit.text(this, "Jsi přihlášený k serveru " + host + ".", 15));
-            UiKit.button(this, card, "Přejít na vyhledávání", true, this::search);
+            UiKit.button(this, card, "Přejít do knihovny", true, this::search);
             body.addView(card, UiKit.gap(this));
             return;
         }
@@ -598,7 +591,8 @@ public final class MainActivity extends Activity {
     void logout() {
         try { vault.clear(); }
         catch (Exception e) { message("Uloženou relaci se nepodařilo odstranit. Vymaž data aplikace v Androidu."); return; }
-        session = null; quotaText = ""; results.clear(); totalResults = -1; resultKey = ""; query = ""; queryField = null; searchScrollY = 0; discoverScrollY = 0;
+        session = null; quotaText = ""; results.clear(); totalResults = -1; resultKey = ""; query = ""; queryField = null;
+        inSearchResults = false; searchScrollY = 0; homeScrollY = 0;
         setHealthLabel();
         login();
     }
@@ -744,7 +738,9 @@ public final class MainActivity extends Activity {
                     prefs.edit().putStringSet("languages", new HashSet<>(langs))
                             .putStringSet("formats", new HashSet<>(formats)).apply();
                     searchScrollY = 0;
-                    search(!query.trim().isEmpty());
+                    homeScrollY = 0;
+                    resultKey = "";
+                    search(inSearchResults && !query.trim().isEmpty());
                 })
                 .setNeutralButton("Vymazat filtry", (d, w) -> {
                     langs.clear();
@@ -754,7 +750,9 @@ public final class MainActivity extends Activity {
                     prefs.edit().putStringSet("languages", new HashSet<>())
                             .putStringSet("formats", new HashSet<>()).apply();
                     searchScrollY = 0;
-                    search(!query.trim().isEmpty());
+                    homeScrollY = 0;
+                    resultKey = "";
+                    search(inSearchResults && !query.trim().isEmpty());
                 })
                 .setNegativeButton("Zrušit", null)
                 .show();
@@ -778,11 +776,12 @@ public final class MainActivity extends Activity {
 
     void searchByQuery(String q) {
         query = q == null ? "" : q.trim();
+        inSearchResults = !query.isEmpty();
         searchScrollY = 0;
         results.clear();
         totalResults = -1;
         resultKey = "";
-        search(true);
+        search(inSearchResults);
     }
 
     void search() {
@@ -802,7 +801,7 @@ public final class MainActivity extends Activity {
         searchBox.setMinimumHeight(UiKit.dp(this, 46));
 
         queryField = new EditText(this);
-        queryField.setHint("Název, autor nebo ISBN");
+        queryField.setHint("Hledat název, autora nebo ISBN…");
         queryField.setHintTextColor(UiKit.SECONDARY_TEXT);
         queryField.setTextColor(Color.BLACK);
         queryField.setTextSize(15);
@@ -878,56 +877,64 @@ public final class MainActivity extends Activity {
 
         body.addView(searchRow);
 
-        LinearLayout metaBar = UiKit.row(this);
-        metaBar.setGravity(Gravity.CENTER_VERTICAL);
-        metaBar.setPadding(0, UiKit.dp(this, 6), 0, UiKit.dp(this, 2));
+        if (inSearchResults) {
+            LinearLayout metaBar = UiKit.row(this);
+            metaBar.setGravity(Gravity.CENTER_VERTICAL);
+            metaBar.setPadding(0, UiKit.dp(this, 8), 0, UiKit.dp(this, 2));
 
-        HorizontalScrollView badgeScroll = new HorizontalScrollView(this);
-        if (Build.VERSION.SDK_INT >= 29) badgeScroll.setForceDarkAllowed(false);
-        badgeScroll.setHorizontalScrollBarEnabled(false);
-        badgeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            Button backHomeBtn = new Button(this);
+            backHomeBtn.setText("← Zpět");
+            backHomeBtn.setAllCaps(false);
+            backHomeBtn.setTextSize(12);
+            backHomeBtn.setTypeface(null, Typeface.BOLD);
+            backHomeBtn.setMinWidth(0);
+            backHomeBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 4), UiKit.dp(this, 10), UiKit.dp(this, 4));
+            UiKit.styleInteractive(this, backHomeBtn, true, false, 1.5f, 6);
+            backHomeBtn.setMinimumHeight(UiKit.dp(this, 34));
+            backHomeBtn.setOnClickListener(v -> returnToHome());
+            LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(-2, UiKit.dp(this, 34));
+            backLp.rightMargin = UiKit.dp(this, 8);
+            metaBar.addView(backHomeBtn, backLp);
 
-        LinearLayout badgeRow = UiKit.row(this);
-        badgeRow.setGravity(Gravity.CENTER_VERTICAL);
-        if (article) {
-            TextView b = UiKit.badge(this, "Články");
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-            bp.rightMargin = UiKit.dp(this, 6);
-            badgeRow.addView(b, bp);
+            HorizontalScrollView badgeScroll = new HorizontalScrollView(this);
+            if (Build.VERSION.SDK_INT >= 29) badgeScroll.setForceDarkAllowed(false);
+            badgeScroll.setHorizontalScrollBarEnabled(false);
+            badgeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+            LinearLayout badgeRow = UiKit.row(this);
+            badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+            if (article) addMetaBadge(badgeRow, "Články");
+            if (!order.isEmpty()) addMetaBadge(badgeRow, orderTitle(order));
+            for (String fmt : formats) addMetaBadge(badgeRow, fmt);
+            for (String lang : langs) addMetaBadge(badgeRow, lang);
+            badgeScroll.addView(badgeRow);
+
+            LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(0, -2, 1);
+            scrollLp.rightMargin = UiKit.dp(this, 6);
+            metaBar.addView(badgeScroll, scrollLp);
+
+            resultCountLabel = new TextView(this);
+            resultCountLabel.setText(formatResultCount());
+            resultCountLabel.setTextSize(12);
+            resultCountLabel.setTypeface(null, Typeface.BOLD);
+            resultCountLabel.setTextColor(Color.BLACK);
+            metaBar.addView(resultCountLabel);
+
+            body.addView(metaBar);
+            body.addView(UiKit.divider(this));
+        } else {
+            LinearLayout tabRow = UiKit.row(this);
+            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(-1, -2);
+            tabLp.topMargin = UiKit.dp(this, 10);
+            tabLp.bottomMargin = UiKit.dp(this, 6);
+            UiKit.segmentButton(this, tabRow, "Doporučené", homeTab == 0, true, () -> {
+                if (homeTab != 0) { homeTab = 0; homeScrollY = 0; search(false); }
+            });
+            UiKit.segmentButton(this, tabRow, "Populární", homeTab == 1, false, () -> {
+                if (homeTab != 1) { homeTab = 1; homeScrollY = 0; search(false); }
+            });
+            body.addView(tabRow, tabLp);
         }
-        if (!order.isEmpty()) {
-            TextView b = UiKit.badge(this, orderTitle(order));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-            bp.rightMargin = UiKit.dp(this, 6);
-            badgeRow.addView(b, bp);
-        }
-        for (String fmt : formats) {
-            TextView b = UiKit.badge(this, fmt);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-            bp.rightMargin = UiKit.dp(this, 6);
-            badgeRow.addView(b, bp);
-        }
-        for (String lang : langs) {
-            TextView b = UiKit.badge(this, lang);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-            bp.rightMargin = UiKit.dp(this, 6);
-            badgeRow.addView(b, bp);
-        }
-        badgeScroll.addView(badgeRow);
-
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(0, -2, 1);
-        scrollLp.rightMargin = UiKit.dp(this, 6);
-        metaBar.addView(badgeScroll, scrollLp);
-
-        resultCountLabel = new TextView(this);
-        resultCountLabel.setText(formatResultCount());
-        resultCountLabel.setTextSize(12);
-        resultCountLabel.setTypeface(null, Typeface.BOLD);
-        resultCountLabel.setTextColor(Color.BLACK);
-        metaBar.addView(resultCountLabel);
-
-        body.addView(metaBar);
-        body.addView(UiKit.divider(this));
 
         TextView info = UiKit.text(this, "", 14);
         body.addView(info);
@@ -941,10 +948,19 @@ public final class MainActivity extends Activity {
 
         Runnable start = () -> {
             hideKeyboard();
-            query = queryField.getText().toString().trim();
-            if (query.isEmpty()) { info.setText("Zadej název, autora nebo ISBN."); return; }
+            String q = queryField.getText().toString().trim();
+            if (q.isEmpty()) { info.setText("Zadej název, autora nebo ISBN."); return; }
+            query = q;
             searchScrollY = 0;
-            loadList(false, 1, go, info, list);
+            if (!inSearchResults) {
+                inSearchResults = true;
+                results.clear();
+                totalResults = -1;
+                resultKey = "";
+                search(true);
+            } else {
+                loadList(false, 1, go, info, list);
+            }
         };
         go.setOnClickListener(v -> start.run());
         queryField.setOnEditorActionListener((v, action, event) -> {
@@ -952,116 +968,37 @@ public final class MainActivity extends Activity {
             return false;
         });
 
-        if (autoRun && !query.isEmpty()) {
+        boolean isHome = !inSearchResults;
+        if (autoRun && inSearchResults && !query.isEmpty()) {
             loadList(false, 1, go, info, list);
-        } else if (resultKey.equals(key(false))) {
-            renderResults(false, go, info, list, false, results);
-            final int y = searchScrollY;
+        } else if (resultKey.equals(key(isHome))) {
+            renderResults(isHome, go, info, list, false, results);
+            final int y = isHome ? homeScrollY : searchScrollY;
             if (y > 0) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
-        }
-    }
-
-    private Button addHalfButton(LinearLayout row, String labelText, Runnable action, boolean enabled, boolean rightGap) {
-        Button b = new Button(this);
-        b.setText(labelText);
-        b.setAllCaps(false);
-        b.setTextSize(13);
-        b.setTypeface(null, Typeface.BOLD);
-        b.setSingleLine(true);
-        b.setEllipsize(TextUtils.TruncateAt.END);
-        b.setMinWidth(0);
-        b.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 6), UiKit.dp(this, 8), UiKit.dp(this, 6));
-        UiKit.styleInteractive(this, b, true, false, 1f, 6);
-        b.setMinimumHeight(UiKit.dp(this, 38));
-        b.setEnabled(enabled);
-        if (!enabled) b.setAlpha(0.45f);
-        b.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-        if (rightGap) lp.rightMargin = UiKit.dp(this, 6);
-        row.addView(b, lp);
-        return b;
-    }
-
-    private String filterTitle(String title, Set<String> values) {
-        return title + ": " + (values.isEmpty() ? "vše" : String.join(", ", values));
-    }
-
-    private void choose(String title, String[] labels, String[] values, LinkedHashSet<String> selected, boolean fromSearch) {
-        LinkedHashSet<String> draft = new LinkedHashSet<>(selected);
-        boolean[] checked = new boolean[values.length];
-        for (int i = 0; i < values.length; i++) checked[i] = draft.contains(values[i]);
-        new AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(labels, checked, (d, i, on) -> {
-            if (on) draft.add(values[i]); else draft.remove(values[i]);
-        }).setPositiveButton("Použít", (d, w) -> {
-            selected.clear(); selected.addAll(draft);
-            prefs.edit().putStringSet("languages", new HashSet<>(langs)).putStringSet("formats", new HashSet<>(formats)).apply();
-            if (fromSearch) { searchScrollY = 0; search(); } else { discoverScrollY = 0; discover(); }
-        }).setNeutralButton("Bez omezení", (d, w) -> {
-            selected.clear();
-            prefs.edit().putStringSet("languages", new HashSet<>(langs)).putStringSet("formats", new HashSet<>(formats)).apply();
-            if (fromSearch) { searchScrollY = 0; search(); } else { discoverScrollY = 0; discover(); }
-        }).setNegativeButton("Zrušit", null).show();
-    }
-
-    void discover() {
-        frame("discover", null);
-
-        LinearLayout tabRow = UiKit.row(this);
-        UiKit.segmentButton(this, tabRow, "Populární", discoverTab == 0, true, () -> { if (discoverTab != 0) { discoverTab = 0; discoverScrollY = 0; discover(); } });
-        UiKit.segmentButton(this, tabRow, "Doporučené", discoverTab == 1, true, () -> { if (discoverTab != 1) { discoverTab = 1; discoverScrollY = 0; discover(); } });
-        UiKit.segmentButton(this, tabRow, "Kategorie", discoverTab == 2, false, () -> { if (discoverTab != 2) { discoverTab = 2; discoverScrollY = 0; discover(); } });
-        body.addView(tabRow);
-
-        if (discoverTab == 2) {
-            UiKit.button(this, body, "Kategorie: " + CATEGORIES[categoryIndex][0] + " ▾", true, () -> {
-                String[] names = new String[CATEGORIES.length];
-                for (int i = 0; i < CATEGORIES.length; i++) names[i] = CATEGORIES[i][0];
-                new AlertDialog.Builder(this).setTitle("Vyber kategorii")
-                        .setItems(names, (d, i) -> { categoryIndex = i; discoverScrollY = 0; discover(); })
-                        .setNegativeButton("Zrušit", null).show();
-            });
-        }
-
-        if (discoverTab == 0 || discoverTab == 2) {
-            LinearLayout filterRow = UiKit.row(this);
-            addHalfButton(filterRow, filterTitle("Jazyky", langs), () -> choose("Jazyky", LANG_LABEL, LANG, langs, false), true, true);
-            addHalfButton(filterRow, filterTitle("Formáty", formats), () -> choose("Formáty", FORMATS, FORMATS, formats, false), true, false);
-            body.addView(filterRow, UiKit.gap(this));
-        } else {
-            UiKit.button(this, body, filterTitle("Preferované jazyky", langs), false, () -> choose("Jazyky", LANG_LABEL, LANG, langs, false));
-        }
-
-        TextView info = UiKit.text(this, "", 14);
-        body.addView(info);
-        LinearLayout list = UiKit.column(this);
-        body.addView(list);
-
-        loadMoreFooter = UiKit.secondaryText(this, "", 13);
-        loadMoreFooter.setGravity(Gravity.CENTER);
-        loadMoreFooter.setPadding(0, UiKit.dp(this, 10), 0, UiKit.dp(this, 10));
-        body.addView(loadMoreFooter);
-
-        if (resultKey.equals(key(true))) {
-            renderResults(true, null, info, list, false, results);
-            final int y = discoverScrollY;
-            if (y > 0) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
-        } else {
+        } else if (isHome) {
             loadList(true, 1, null, info, list);
         }
     }
 
-    private String key(boolean discover) {
-        if (discover) {
-            return "D:" + discoverTab + "|" + (discoverTab == 2 ? categoryIndex : 0) + "|" + langs + "|" + formats;
+    private void addMetaBadge(LinearLayout row, String label) {
+        TextView b = UiKit.badge(this, label);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+        bp.rightMargin = UiKit.dp(this, 6);
+        row.addView(b, bp);
+    }
+
+    private String key(boolean home) {
+        if (home) {
+            return "H:" + homeTab + "|" + langs + "|" + formats;
         }
         return "S:" + query.trim() + "|" + langs + "|" + formats + "|" + article + "|" + order;
     }
 
-    private void loadList(boolean discover, int requested, Button go, TextView info, LinearLayout list) {
-        String target = host, q = query.trim(), k = key(discover), sort = order;
+    private void loadList(boolean home, int requested, Button go, TextView info, LinearLayout list) {
+        String target = host, q = query.trim(), k = key(home), sort = order;
         Api.Session s = session;
         boolean art = article;
-        int dTab = discoverTab, catIdx = categoryIndex;
+        int hTab = homeTab;
         Set<String> ls = new LinkedHashSet<>(langs), fs = new LinkedHashSet<>(formats);
         boolean isAppend = requested > 1 && k.equals(resultKey);
         if (isAppend) {
@@ -1070,30 +1007,29 @@ public final class MainActivity extends Activity {
         }
 
         run(isAppend ? null : go, isAppend ? loadMoreFooter : info, () -> {
-            if (!discover) return Api.search(target, s, q, ls, fs, art, requested, sort);
-            if (dTab == 0) return Api.popular(target, s, ls, fs, requested);
-            if (dTab == 1) return Api.recommended(target, s, ls);
-            return Api.categoryBooks(target, s, CATEGORIES[catIdx][1], ls, fs, requested);
+            if (!home) return Api.search(target, s, q, ls, fs, art, requested, sort);
+            if (hTab == 0) return Api.recommended(target, s, ls);
+            return Api.popular(target, s, ls, fs, requested);
         }, data -> {
             List<JSONObject> items = Api.books(data);
-            if (!discover && requested == 1 && !items.isEmpty()) addRecentSearch(q);
+            if (!home && requested == 1 && !items.isEmpty()) addRecentSearch(q);
             if (!isAppend) {
                 results.clear();
-                totalResults = extractTotalCount(data);
-            } else if (totalResults < 0) {
+                totalResults = home ? -1 : extractTotalCount(data);
+            } else if (!home && totalResults < 0) {
                 totalResults = extractTotalCount(data);
             }
             results.addAll(items);
             resultKey = k;
             page = requested;
-            boolean popularFiltered = dTab == 0 && (!ls.isEmpty() || !fs.isEmpty());
-            boolean supportsPaging = !discover || popularFiltered || dTab == 2;
+            boolean popularFiltered = hTab == 1 && (!ls.isEmpty() || !fs.isEmpty());
+            boolean supportsPaging = !home || popularFiltered;
             more = supportsPaging && !items.isEmpty() && Api.hasMore(data, page, items.size());
-            renderResults(discover, go, info, list, isAppend, isAppend ? items : results);
+            renderResults(home, go, info, list, isAppend, isAppend ? items : results);
         });
     }
 
-    private void renderResults(boolean discover, Button go, TextView info, LinearLayout list, boolean append, List<JSONObject> batch) {
+    private void renderResults(boolean home, Button go, TextView info, LinearLayout list, boolean append, List<JSONObject> batch) {
         if (!append) {
             if (enrichJob != null) enrichJob.cancel(true);
             list.removeAllViews();
@@ -1108,42 +1044,68 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        Map<String, LinearLayout> toEnrich = new HashMap<>();
-        List<JSONObject> enrichOrder = new ArrayList<>();
+        if (home && showCovers) {
+            int widthDp = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density) - 24;
+            int cols = Math.max(3, Math.min(6, widthDp / 105));
+            int gapPx = UiKit.dp(this, 6);
+            int cellW = Math.max(UiKit.dp(this, 84), (getResources().getDisplayMetrics().widthPixels - UiKit.dp(this, 24) - gapPx * (cols - 1)) / cols);
+            int cellH = Math.round(cellW * 1.48f);
 
-        for (JSONObject b : batch) {
-            String id = Api.val(b, "id"), hash = Api.val(b, "hash");
-            String ck = id + ":" + hash;
-            JSONObject cached = !id.isEmpty() && !hash.isEmpty() ? detailCache.get(ck) : null;
-            if (cached != null) BookRenderer.mergeBookFields(b, cached);
-
-            LinearLayout col = UiKit.column(this);
-            list.addView(BookRenderer.bookRow(this, b, col, showCovers, this::loadCover, () -> detail(b, discover)));
-
-            if (discover && !id.isEmpty() && !hash.isEmpty() && BookRenderer.needsEnrichment(b) && toEnrich.size() < 20) {
-                toEnrich.put(ck, col);
-                enrichOrder.add(b);
+            for (int i = 0; i < batch.size(); i += cols) {
+                LinearLayout row = UiKit.row(this);
+                for (int j = 0; j < cols; j++) {
+                    int idx = i + j;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                    if (j + 1 < cols) lp.rightMargin = gapPx;
+                    if (idx >= batch.size()) {
+                        row.addView(new View(this), lp);
+                        continue;
+                    }
+                    final JSONObject b = batch.get(idx);
+                    row.addView(BookRenderer.bookGridCard(this, b, cellW, cellH, this::loadCover, () -> detail(b)), lp);
+                }
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
+                rLp.topMargin = gapPx;
+                list.addView(row, rLp);
             }
-        }
+        } else {
+            Map<String, LinearLayout> toEnrich = new HashMap<>();
+            List<JSONObject> enrichOrder = new ArrayList<>();
 
-        if (!enrichOrder.isEmpty()) {
-            enrichMissingMetadata(generation, enrichOrder, toEnrich);
+            for (JSONObject b : batch) {
+                String id = Api.val(b, "id"), hash = Api.val(b, "hash");
+                String ck = id + ":" + hash;
+                JSONObject cached = !id.isEmpty() && !hash.isEmpty() ? detailCache.get(ck) : null;
+                if (cached != null) BookRenderer.mergeBookFields(b, cached);
+
+                LinearLayout col = UiKit.column(this);
+                list.addView(BookRenderer.bookRow(this, b, col, showCovers, this::loadCover, () -> detail(b)));
+
+                if (home && !id.isEmpty() && !hash.isEmpty() && BookRenderer.needsEnrichment(b) && toEnrich.size() < 20) {
+                    toEnrich.put(ck, col);
+                    enrichOrder.add(b);
+                }
+            }
+
+            if (!enrichOrder.isEmpty()) {
+                enrichMissingMetadata(generation, enrichOrder, toEnrich);
+            }
         }
 
         if (more) {
             loadMoreTrigger = () -> {
                 if (loadingMore) return;
-                if (!discover) {
+                if (!home) {
                     if (go != null && !go.isEnabled()) return;
                     String draft = queryField == null ? query : queryField.getText().toString().trim();
                     if (!draft.equals(query.trim()) || !resultKey.equals(key(false))) return;
                 }
-                loadList(discover, page + 1, go, info, list);
+                loadList(home, page + 1, go, info, list);
             };
             if (loadMoreFooter != null) loadMoreFooter.setText("");
         } else {
             loadMoreTrigger = null;
-            if (loadMoreFooter != null) loadMoreFooter.setText("Konec výsledků");
+            if (loadMoreFooter != null) loadMoreFooter.setText(home ? "" : "Konec výsledků");
         }
     }
 
@@ -1203,8 +1165,7 @@ public final class MainActivity extends Activity {
         } catch (RejectedExecutionException ignored) { }
     }
 
-    private void detail(JSONObject b, boolean fromDiscover) {
-        detailFromDiscover = fromDiscover;
+    private void detail(JSONObject b) {
         currentDetailBook = b;
         frame("detail", "Detail knihy");
         final String ck = Api.val(b, "id") + ":" + Api.val(b, "hash");
@@ -1218,7 +1179,7 @@ public final class MainActivity extends Activity {
         backBtn.setTypeface(null, Typeface.BOLD);
         backBtn.setMinWidth(0);
         UiKit.flat(this, backBtn, true, false);
-        backBtn.setOnClickListener(v -> { if (fromDiscover) discover(); else search(); });
+        backBtn.setOnClickListener(v -> search());
         LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(0, -2, 1);
         backLp.rightMargin = UiKit.dp(this, 6);
         actions.addView(backBtn, backLp);
@@ -1370,7 +1331,7 @@ public final class MainActivity extends Activity {
             readerView = null;
         }
         if (currentDetailBook != null && session != null) {
-            detail(currentDetailBook, detailFromDiscover);
+            detail(currentDetailBook);
         } else if (session != null) {
             search();
         } else {
@@ -1626,8 +1587,9 @@ public final class MainActivity extends Activity {
                         totalResults = -1;
                         detailCache.evictAll();
                         resultKey = "";
+                        inSearchResults = false;
                         searchScrollY = 0;
-                        discoverScrollY = 0;
+                        homeScrollY = 0;
                         prefs.edit().putString("host", host).apply();
                     }
                     health = "API odpovídá";

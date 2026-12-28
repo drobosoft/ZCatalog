@@ -235,14 +235,13 @@ final class UiKit {
         return tv;
     }
 
-    static LinearLayout bottomNavBar(Context c, String activeId, Runnable onSearch, Runnable onDiscover, Runnable onReader, Runnable onSettings) {
+    static LinearLayout bottomNavBar(Context c, String activeId, Runnable onLibrary, Runnable onReader, Runnable onSettings) {
         LinearLayout bar = row(c);
         bar.setBackgroundColor(Color.WHITE);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
 
-        addNavIcon(c, bar, R.drawable.ic_nav_search, "Hledat", "search".equals(activeId), true, onSearch);
-        addNavIcon(c, bar, R.drawable.ic_nav_discover, "Discover", "discover".equals(activeId), true, onDiscover);
+        addNavIcon(c, bar, R.drawable.ic_nav_search, "Knihovna", "search".equals(activeId), true, onLibrary);
         addNavIcon(c, bar, R.drawable.ic_nav_reader, "Reader", "reader".equals(activeId), true, onReader);
         addNavIcon(c, bar, R.drawable.ic_nav_settings, "Nastavení",
                 "settings".equals(activeId) || "about".equals(activeId) || "login".equals(activeId) || "import".equals(activeId),

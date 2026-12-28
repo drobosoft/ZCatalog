@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.Html;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -36,6 +37,54 @@ final class BookRenderer {
                 try { target.put(k, Api.val(source, k)); } catch (JSONException ignored) { }
             }
         }
+    }
+
+    static View bookGridCard(Context c, JSONObject b, int coverPx, int heightPx, CoverLoader loader, Runnable open) {
+        LinearLayout card = UiKit.column(c);
+        card.setGravity(Gravity.CENTER);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setBackground(UiKit.shape(c, Color.WHITE, 1f, 4));
+        card.setPadding(UiKit.dp(c, 2), UiKit.dp(c, 2), UiKit.dp(c, 2), UiKit.dp(c, 2));
+        card.setOnClickListener(v -> open.run());
+
+        String coverUrl = Api.val(b, "cover");
+        if (!coverUrl.isEmpty()) {
+            ImageView iv = new ImageView(c);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setContentDescription(cleanMeta(Api.val(b, "title")));
+            card.addView(iv, new LinearLayout.LayoutParams(-1, heightPx));
+            loader.load(iv, coverUrl, coverPx);
+        } else {
+            LinearLayout ph = UiKit.column(c);
+            ph.setGravity(Gravity.CENTER);
+            ph.setPadding(UiKit.dp(c, 6), UiKit.dp(c, 6), UiKit.dp(c, 6), UiKit.dp(c, 6));
+            String titleText = cleanMeta(Api.val(b, "title"));
+            TextView t = new TextView(c);
+            t.setText(titleText.isEmpty() ? "Bez názvu" : titleText);
+            t.setTextSize(12);
+            t.setTypeface(null, Typeface.BOLD);
+            t.setTextColor(Color.BLACK);
+            t.setGravity(Gravity.CENTER);
+            t.setMaxLines(4);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            ph.addView(t);
+
+            String authorText = cleanMeta(Api.val(b, "author"));
+            if (!authorText.isEmpty()) {
+                TextView a = new TextView(c);
+                a.setText(authorText);
+                a.setTextSize(10);
+                a.setTextColor(UiKit.SECONDARY_TEXT);
+                a.setGravity(Gravity.CENTER);
+                a.setMaxLines(2);
+                a.setEllipsize(TextUtils.TruncateAt.END);
+                a.setPadding(0, UiKit.dp(c, 4), 0, 0);
+                ph.addView(a);
+            }
+            card.addView(ph, new LinearLayout.LayoutParams(-1, heightPx));
+        }
+        return card;
     }
 
     static View bookRow(Context c, JSONObject b, LinearLayout col, boolean showCovers, CoverLoader loader, Runnable open) {
